@@ -118,9 +118,6 @@
         <button id="nav-rules" type="button" class="whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-transparent hover:text-slate-900 transition-colors">
           STP-Regler (802.1D)
         </button>
-        <button id="nav-download" type="button" data-action="download-html" class="whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-transparent text-blue-700 hover:text-blue-900 transition-colors">
-          Ladda ner index.html
-        </button>
       </nav>
 
       <!-- Zone 3: Single Primary Action -->
@@ -339,22 +336,6 @@
       </aside>
     </div>
   </main>
-
-  <!-- Minimal Footer with Direct Standalone HTML Export -->
-  <footer class="border-t border-slate-200 bg-white mt-auto">
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-      <span>STP-Simulator (IEEE 802.1D) · Enkel fristående HTML-fil för GitHub Pages</span>
-      <button type="button" data-action="download-html"
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0">
-        <svg class="w-3.5 h-3.5 text-slate-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-        <span>Ladda ner index.html</span>
-      </button>
-    </div>
-  </footer>
 
   <script>
     (function () {
@@ -3517,8 +3498,10 @@
             if (resp.ok) {
               const raw = await resp.text();
               if (raw && raw.includes('<!DOCTYPE html>') && raw.includes('STP-Simulator')) {
-                // Strip any dev-server injected Vite client scripts so the downloaded file is 100% standalone
-                htmlContent = raw.replace(/\s*<script[^>]*src="\/@vite\/client"[^>]*><\/script>\s*/gi, '\n');
+                // Strip dev-server injected Vite scripts AND export-only download UI before saving
+                htmlContent = raw
+                  .replace(/\s*<script[^>]*src="\/@vite\/client"[^>]*><\/script>\s*/gi, '\n')
+                  .replace(/\s*<!--\s*EXPORT_EXCLUDE_START\s*-->[\s\S]*?<!--\s*EXPORT_EXCLUDE_END\s*-->/g, '');
               }
             }
           } catch (_err) {
@@ -3529,8 +3512,8 @@
         // 2. Fallback for local file:// usage: serialize a cleanly reset DOM clone
         if (!htmlContent) {
           const clone = document.documentElement.cloneNode(true);
-          // Remove dev scripts & Tailwind CDN runtime-injected style sheets
-          clone.querySelectorAll('script[src*="/@vite/client"]').forEach((el) => el.remove());
+          // Remove dev scripts, export-only download buttons/footer & Tailwind CDN runtime-injected style sheets
+          clone.querySelectorAll('script[src*="/@vite/client"], [data-export-exclude]').forEach((el) => el.remove());
           const styles = Array.from(clone.querySelectorAll('head style'));
           styles.forEach((st) => {
             if (!st.textContent.includes('.stage-grid')) {
