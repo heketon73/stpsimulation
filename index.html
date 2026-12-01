@@ -1,0 +1,2600 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STP-Simulator – Interaktiv IEEE 802.1D Spanning Tree</title>
+  <meta name="description" content="Interaktiv och pedagogisk nätverkssimulator på svenska för Spanning Tree Protocol (STP / IEEE 802.1D) med steg-för-steg-konvergens, tie-breakers och simulering av länkbrott." />
+  <meta property="og:title" content="STP-Simulator – Interaktiv IEEE 802.1D Spanning Tree" />
+  <meta property="og:description" content="Interaktiv och pedagogisk nätverkssimulator på svenska för Spanning Tree Protocol (STP / IEEE 802.1D) med steg-för-steg-konvergens, tie-breakers och simulering av länkbrott." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-mono-tabular {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .stage-grid {
+      background-color: #ffffff;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .switch-card {
+      transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                  box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                  border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                  background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .link-hit {
+      cursor: pointer;
+    }
+    .link-hit:hover .link-hover-glow {
+      opacity: 0.28;
+    }
+    .link-hit:hover .link-mid-badge {
+      transform: scale(1.06);
+    }
+    .link-mid-badge {
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -28;
+      }
+    }
+    .animate-dash-amber {
+      animation: dashFlow 1.2s linear infinite;
+    }
+    .animate-dash-bpdu {
+      animation: dashFlow 0.9s linear infinite;
+    }
+    @keyframes subtlePulseRing {
+      0%, 100% {
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+      }
+      50% {
+        box-shadow: 0 0 0 7px rgba(37, 99, 235, 0.1);
+      }
+    }
+    .switch-focus-ring {
+      animation: subtlePulseRing 1.8s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-dash-amber,
+      .animate-dash-bpdu,
+      .switch-focus-ring {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+  <!-- Top Bar (Strict 3-Zone Contract) -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      <!-- Zone 1: Brand Title -->
+      <div class="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+        STP-Simulator
+      </div>
+
+      <!-- Zone 2: Clean Single-Line Nav Controls -->
+      <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600" aria-label="Huvudnavigering">
+        <button id="nav-config" type="button" class="whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-blue-600 text-slate-900 transition-colors">
+          Topologi &amp; Konfiguration
+        </button>
+        <button id="nav-sim" type="button" class="whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-transparent hover:text-slate-900 transition-colors">
+          Stegvis Simulering
+        </button>
+        <button id="nav-rules" type="button" class="whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-transparent hover:text-slate-900 transition-colors">
+          STP-Regler (802.1D)
+        </button>
+      </nav>
+
+      <!-- Zone 3: Single Primary Action -->
+      <div class="shrink-0">
+        <button id="header-primary-btn" type="button" class="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
+          Starta simulering
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Two-Zone Educational Sandbox -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 lg:py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT ZONE (7–8 cols): Interactive Topology Stage & Controls -->
+      <section class="lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
+        <!-- Context Toolbar (Configuration OR Simulation Controls) -->
+        <div id="stage-toolbar" class="bg-white border border-slate-200 rounded-xl p-4">
+          <!-- Populated dynamically by JS depending on mode -->
+        </div>
+
+        <!-- Realtime Mode Action Banner (Visible in Stable Realtime Mode) -->
+        <div id="realtime-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <svg class="w-5 h-5 text-emerald-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+            </svg>
+            <p class="text-sm font-medium text-emerald-950">
+              <strong class="font-semibold">Stabilt Realtidsläge:</strong> Klicka på valfri aktiv kabel i topologin för att simulera ett kabelbrott! Klicka på en avklippt kabel för att laga den igen.
+            </p>
+          </div>
+          <button id="btn-repair-all" type="button" class="hidden px-3 py-1.5 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0">
+            Laga alla kablar
+          </button>
+        </div>
+
+        <!-- Interactive SVG Topology Canvas -->
+        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <!-- Subtle Stage Sub-header -->
+          <div class="px-4 py-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div class="flex items-center gap-2 font-medium text-slate-800">
+              <span>Nätverkstopologi</span>
+              <span aria-hidden="true" class="text-slate-300">·</span>
+              <span id="stage-meta-text" class="text-slate-500 font-normal">VLAN 1 · IEEE 802.1D · GigabitEthernet (Cost = 4)</span>
+            </div>
+            <div id="stage-hint-text" class="text-slate-500">
+              Klicka mellan två switchar för att växla 0, 1 eller 2 kablar
+            </div>
+          </div>
+
+          <!-- Responsive Aspect-Ratio Stage Container -->
+          <div class="w-full overflow-x-auto stage-grid">
+            <div id="topology-wrapper" class="relative w-full min-w-[660px] aspect-[820/540] select-none overflow-hidden">
+              <svg id="topology-svg" viewBox="0 0 820 540" class="w-full h-full block" role="img" aria-label="Interaktiv Spanning Tree nätverkstopologi">
+                <defs>
+                  <filter id="soft-shadow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#0f172a" flood-opacity="0.12" />
+                  </filter>
+                </defs>
+                <g id="layer-guides"></g>
+                <g id="layer-links"></g>
+                <g id="layer-traffic"></g>
+                <g id="layer-ports"></g>
+                <g id="layer-cut-icons"></g>
+              </svg>
+              <!-- HTML Switch Nodes Overlay (Positioned strictly by percentage matching 820x540 viewBox) -->
+              <div id="switch-layer" class="absolute inset-0 pointer-events-none"></div>
+            </div>
+          </div>
+
+          <!-- Legend Footer (Explicit Color + Shape + Text Dual-Coding) -->
+          <div class="px-4 py-3 border-t border-slate-200 bg-slate-50/80 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-700">
+            <span class="font-semibold text-slate-900">Teckenförklaring:</span>
+
+            <span class="inline-flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded bg-emerald-600 text-white font-mono-tabular text-[10px] font-bold">RP</span>
+              <span>Grön – Forwarding (RP / DP)</span>
+            </span>
+
+            <span class="inline-flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded bg-amber-500 text-white font-mono-tabular text-[10px] font-bold">LR</span>
+              <span>Orange/Gul – Listening / Learning</span>
+            </span>
+
+            <span class="inline-flex items-center gap-2">
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded bg-red-600 text-white font-mono-tabular text-[10px] font-bold">✕</span>
+              <span>Röd/Orange med kryss – Blocking (BLK)</span>
+            </span>
+
+            <span class="inline-flex items-center gap-2">
+              <svg class="w-4 h-4 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 18h18v2H3v-2zm0-2l2-10 5 5 2-7 2 7 5-5 2 10H3z" />
+              </svg>
+              <span>Root Bridge</span>
+            </span>
+
+            <span class="inline-flex items-center gap-2">
+              <svg class="w-4 h-4 text-red-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
+              </svg>
+              <span>Avklippt kabel</span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT ZONE (4–5 cols): STP-Läraren & Live Tables -->
+      <aside class="lg:col-span-5 xl:col-span-4 flex flex-col gap-4">
+        <!-- Pedagogical Box: STP-Läraren -->
+        <div class="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-4">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                  <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                </svg>
+              </div>
+              <div>
+                <h1 class="text-base font-bold text-slate-900 leading-tight">STP-Läraren</h1>
+                <p id="teacher-subtitle" class="text-xs text-slate-500">Konfigurationsläge · Bygg din topologi</p>
+              </div>
+            </div>
+            <div id="step-counter" class="text-xs font-semibold font-mono-tabular text-slate-500 whitespace-nowrap">
+              Förberedelse
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div id="step-progress-wrap" class="hidden w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="step-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 0%;"></div>
+          </div>
+
+          <!-- Dynamic Explanation Body -->
+          <div id="teacher-content" class="text-sm text-slate-700 leading-relaxed space-y-3">
+            <!-- Populated dynamically by JS -->
+          </div>
+        </div>
+
+        <!-- Secondary Context Panel: Cable Matrix (Config) OR Spanning-Tree Port Table (Sim/Realtime) -->
+        <div class="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 id="secondary-panel-title" class="text-sm font-bold text-slate-900">Kablage mellan switchar</h2>
+            <span id="secondary-panel-meta" class="text-xs font-mono-tabular text-slate-500">3 kablar</span>
+          </div>
+          <div id="secondary-panel-body">
+            <!-- Populated dynamically by JS -->
+          </div>
+        </div>
+
+        <!-- Compact Reference Card: IEEE 802.1D Tie-Breaker Rules -->
+        <details id="rules-panel" class="bg-white border border-slate-200 rounded-xl group">
+          <summary class="px-5 py-3.5 text-sm font-semibold text-slate-900 cursor-pointer flex items-center justify-between select-none list-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-xl">
+            <span>Snabbguide: STP-beslutsordning (IEEE 802.1D)</span>
+            <svg class="w-4 h-4 text-slate-500 transition-transform duration-200 group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="px-5 pb-4 pt-1 border-t border-slate-100 text-xs text-slate-600 space-y-2.5 leading-relaxed">
+            <div>
+              <p class="font-semibold text-slate-900">1. Val av Root Bridge (1 per VLAN)</p>
+              <p>Lägst <span class="font-mono-tabular text-slate-800">Bridge ID = Priority + MAC-adress</span> vinner. Standardprioritet är <span class="font-mono-tabular">32768</span> (steg om 4096).</p>
+            </div>
+            <div>
+              <p class="font-semibold text-slate-900">2. Val av Root Port (RP – 1 per icke-root switch)</p>
+              <ol class="list-decimal list-inside space-y-0.5 mt-1">
+                <li>Lägst <strong class="text-slate-800">Root Path Cost</strong> (1 Gbps = Cost 4).</li>
+                <li>Lägst <strong class="text-slate-800">Sender Bridge ID</strong> (grannswitchens BID).</li>
+                <li>Lägst <strong class="text-slate-800">Sender Port ID</strong> (grannens port, t.ex. <span class="font-mono-tabular">Gi0/1</span> slår <span class="font-mono-tabular">Gi0/2</span>).</li>
+                <li>Lägst egen <strong class="text-slate-800">Port ID</strong>.</li>
+              </ol>
+            </div>
+            <div>
+              <p class="font-semibold text-slate-900">3. Designated Port (DP) &amp; Blocking (BLK)</p>
+              <p>Varje aktivt länksegment har exakt en DP. På delade länkar vinner switchen med lägst Root Path Cost, därefter lägst Bridge ID. Förlorande port blir <strong class="text-slate-800">BLK</strong> för att bryta loopen.</p>
+            </div>
+            <div>
+              <p class="font-semibold text-slate-900">4. Porttillstånd vid omkonvergering</p>
+              <p><span class="font-mono-tabular text-red-700 font-semibold">BLK</span> → <span class="font-mono-tabular text-amber-700 font-semibold">Listening (15s)</span> → <span class="font-mono-tabular text-amber-700 font-semibold">Learning (15s)</span> → <span class="font-mono-tabular text-emerald-700 font-semibold">Forwarding</span>.</p>
+            </div>
+          </div>
+        </details>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // CONSTANTS & CONFIGURATION
+      // =========================================================================
+      const PRIORITIES = [
+        0, 4096, 8192, 12288, 16384, 20480, 24576, 28672,
+        32768, 36864, 40960, 45056, 49152, 53248, 57344, 61440
+      ];
+
+      const GIGABIT_COST = 4;
+      const SVG_W = 820;
+      const SVG_H = 540;
+
+      // Switch coordinates per topology size (in 820x540 viewBox)
+      const LAYOUTS = {
+        2: {
+          SW1: { x: 205, y: 270 },
+          SW2: { x: 615, y: 270 },
+        },
+        3: {
+          SW1: { x: 410, y: 112 },
+          SW2: { x: 185, y: 424 },
+          SW3: { x: 635, y: 424 },
+        },
+        4: {
+          SW1: { x: 185, y: 122 },
+          SW2: { x: 635, y: 122 },
+          SW3: { x: 185, y: 418 },
+          SW4: { x: 635, y: 418 },
+        },
+      };
+
+      const SWITCH_BOX_HALF_W = 86;
+      const SWITCH_BOX_HALF_H = 62;
+
+      const DEFAULT_MACS = {
+        SW1: '00:00:00:00:00:0A',
+        SW2: '00:00:00:00:00:0B',
+        SW3: '00:00:00:00:00:0C',
+        SW4: '00:00:00:00:00:0D',
+      };
+
+      // =========================================================================
+      // APPLICATION STATE
+      // =========================================================================
+      const state = {
+        mode: 'config', // 'config' | 'simulation' | 'realtime'
+        switchCount: 3,
+        switches: [
+          { id: 'SW1', priority: 32768, mac: DEFAULT_MACS.SW1 },
+          { id: 'SW2', priority: 32768, mac: DEFAULT_MACS.SW2 },
+          { id: 'SW3', priority: 32768, mac: DEFAULT_MACS.SW3 },
+          { id: 'SW4', priority: 32768, mac: DEFAULT_MACS.SW4 },
+        ],
+        // Pair key 'SW1-SW2' -> 0 | 1 | 2 cables
+        pairCables: {
+          'SW1-SW2': 1,
+          'SW1-SW3': 1,
+          'SW2-SW3': 1,
+          'SW1-SW4': 0,
+          'SW2-SW4': 0,
+          'SW3-SW4': 0,
+        },
+        // Active links generated from pairCables with assigned port numbers
+        links: [],
+        // Set of cut link IDs in realtime / reconvergence mode
+        cutLinkIds: new Set(),
+        // Step-by-step simulation frames
+        steps: [],
+        currentStepIndex: 0,
+        isReconvergence: false,
+        autoPlayTimer: null,
+        // Last stable converged snapshot (used to diff during link failure/repair)
+        lastConvergedResult: null,
+        // Traffic animation handle
+        trafficAnimId: null,
+        trafficParticles: [],
+        // Validation warning message
+        configWarning: '',
+      };
+
+      // =========================================================================
+      // HELPER FUNCTIONS
+      // =========================================================================
+      function getActiveSwitches() {
+        return state.switches.slice(0, state.switchCount);
+      }
+
+      function getSwitchById(id) {
+        return state.switches.find((s) => s.id === id);
+      }
+
+      function getAllPairs(count) {
+        const ids = ['SW1', 'SW2', 'SW3', 'SW4'].slice(0, count);
+        const pairs = [];
+        for (let i = 0; i < ids.length; i++) {
+          for (let j = i + 1; j < ids.length; j++) {
+            pairs.push({ a: ids[i], b: ids[j], key: `${ids[i]}-${ids[j]}` });
+          }
+        }
+        return pairs;
+      }
+
+      function macToNumber(mac) {
+        return parseInt(mac.replace(/:/g, ''), 16);
+      }
+
+      function formatBID(sw) {
+        return `${sw.priority}.${sw.mac}`;
+      }
+
+      function shortMac(mac) {
+        return mac.slice(-5);
+      }
+
+      function compareBridgeId(swA, swB) {
+        if (swA.priority !== swB.priority) return swA.priority - swB.priority;
+        return macToNumber(swA.mac) - macToNumber(swB.mac);
+      }
+
+      function compareSwitchIdOrder(idA, idB) {
+        return parseInt(idA.slice(2), 10) - parseInt(idB.slice(2), 10);
+      }
+
+      function rebuildLinksFromConfig() {
+        const pairs = getAllPairs(state.switchCount);
+        const portCounters = {};
+        getActiveSwitches().forEach((s) => {
+          portCounters[s.id] = 0;
+        });
+
+        const links = [];
+        pairs.forEach((pair) => {
+          const count = state.pairCables[pair.key] || 0;
+          for (let idx = 0; idx < count; idx++) {
+            portCounters[pair.a] += 1;
+            portCounters[pair.b] += 1;
+            const portA = portCounters[pair.a];
+            const portB = portCounters[pair.b];
+            links.push({
+              id: `${pair.key}-${idx + 1}`,
+              pairKey: pair.key,
+              cableIndex: idx,
+              totalInPair: count,
+              a: pair.a,
+              b: pair.b,
+              portA: portA,
+              portB: portB,
+              portNameA: `Gi0/${portA}`,
+              portNameB: `Gi0/${portB}`,
+              portIdA: `128.${portA}`,
+              portIdB: `128.${portB}`,
+              cost: GIGABIT_COST,
+            });
+          }
+        });
+
+        state.links = links;
+        // Remove cut IDs that no longer exist
+        const validIds = new Set(links.map((l) => l.id));
+        for (const cutId of Array.from(state.cutLinkIds)) {
+          if (!validIds.has(cutId)) state.cutLinkIds.delete(cutId);
+        }
+      }
+
+      function getLinkEnd(link, switchId) {
+        if (link.a === switchId) {
+          return {
+            localSwitch: link.a,
+            remoteSwitch: link.b,
+            localPortNum: link.portA,
+            localPortName: link.portNameA,
+            localPortId: link.portIdA,
+            remotePortNum: link.portB,
+            remotePortName: link.portNameB,
+            remotePortId: link.portIdB,
+            side: 'A',
+          };
+        }
+        return {
+          localSwitch: link.b,
+          remoteSwitch: link.a,
+          localPortNum: link.portB,
+          localPortName: link.portNameB,
+          localPortId: link.portIdB,
+          remotePortNum: link.portA,
+          remotePortName: link.portNameA,
+          remotePortId: link.portIdA,
+          side: 'B',
+        };
+      }
+
+      // =========================================================================
+      // IEEE 802.1D STP ENGINE (COMPONENT-AWARE)
+      // =========================================================================
+      function computeSTP(switches, links, cutLinkIds) {
+        const activeLinks = links.filter((l) => !cutLinkIds.has(l.id));
+
+        // 1. Find connected components using BFS
+        const adjacency = {};
+        switches.forEach((s) => (adjacency[s.id] = []));
+        activeLinks.forEach((l) => {
+          adjacency[l.a].push(l);
+          adjacency[l.b].push(l);
+        });
+
+        const visited = new Set();
+        const components = [];
+        switches.forEach((sw) => {
+          if (visited.has(sw.id)) return;
+          const compIds = [];
+          const queue = [sw.id];
+          visited.add(sw.id);
+          while (queue.length > 0) {
+            const cur = queue.shift();
+            compIds.push(cur);
+            for (const link of adjacency[cur]) {
+              const next = link.a === cur ? link.b : link.a;
+              if (!visited.has(next)) {
+                visited.add(next);
+                queue.push(next);
+              }
+            }
+          }
+          compIds.sort(compareSwitchIdOrder);
+          components.push(compIds);
+        });
+
+        // Port state map: `${link.id}:A` or `${link.id}:B` -> { role, state, linkId, side, switchId, portName }
+        const ports = {};
+        links.forEach((l) => {
+          const isCut = cutLinkIds.has(l.id);
+          ports[`${l.id}:A`] = {
+            linkId: l.id,
+            side: 'A',
+            switchId: l.a,
+            portName: l.portNameA,
+            portNum: l.portA,
+            role: isCut ? 'DOWN' : 'INIT',
+            state: isCut ? 'DOWN' : 'INIT',
+          };
+          ports[`${l.id}:B`] = {
+            linkId: l.id,
+            side: 'B',
+            switchId: l.b,
+            portName: l.portNameB,
+            portNum: l.portB,
+            role: isCut ? 'DOWN' : 'INIT',
+            state: isCut ? 'DOWN' : 'INIT',
+          };
+        });
+
+        const switchResults = {};
+        const rootBridgeIds = [];
+        const rootReasons = [];
+        const rpDecisions = [];
+        const dpBlkDecisions = [];
+
+        components.forEach((compIds) => {
+          const compSwitches = compIds.map((id) => getSwitchById(id));
+          const sorted = [...compSwitches].sort(compareBridgeId);
+          const root = sorted[0];
+          rootBridgeIds.push(root.id);
+
+          // Determine explanation for root election in this component
+          let rootReasonText = '';
+          if (compSwitches.length === 1) {
+            rootReasonText = `${root.id} saknar aktiva länkar till andra switchar och ser därför sig själv som Root Bridge i sitt isolerade segment.`;
+          } else {
+            const tiedOnPrio = sorted.filter((s) => s.priority === root.priority);
+            if (tiedOnPrio.length === 1) {
+              rootReasonText = `${root.id} vinner på lägst Bridge Priority (${root.priority}) jämfört med övriga switchar i segmentet.`;
+            } else if (tiedOnPrio.length === compSwitches.length) {
+              rootReasonText = `Alla switchar har samma prioritet (${root.priority}), så ${root.id} vinner på lägst MAC-adress (${root.mac}).`;
+            } else {
+              const names = tiedOnPrio.map((s) => s.id).join(' och ');
+              rootReasonText = `${names} delar lägsta prioritet (${root.priority}), så ${root.id} vinner på lägst MAC-adress (${root.mac}).`;
+            }
+          }
+          rootReasons.push({
+            componentIds: compIds,
+            rootId: root.id,
+            sortedSwitches: sorted,
+            reason: rootReasonText,
+          });
+
+          // Dijkstra from root for exact Root Path Cost
+          const dist = {};
+          compIds.forEach((id) => (dist[id] = Infinity));
+          dist[root.id] = 0;
+          const unvisited = new Set(compIds);
+
+          while (unvisited.size > 0) {
+            let bestNode = null;
+            let bestCost = Infinity;
+            for (const id of unvisited) {
+              if (dist[id] < bestCost) {
+                bestCost = dist[id];
+                bestNode = id;
+              }
+            }
+            if (!bestNode || bestCost === Infinity) break;
+            unvisited.delete(bestNode);
+
+            for (const link of adjacency[bestNode]) {
+              const neighbor = link.a === bestNode ? link.b : link.a;
+              const alt = dist[bestNode] + link.cost;
+              if (alt < dist[neighbor]) {
+                dist[neighbor] = alt;
+              }
+            }
+          }
+
+          compIds.forEach((id) => {
+            switchResults[id] = {
+              id,
+              isRoot: id === root.id,
+              rootId: root.id,
+              rootPathCost: dist[id],
+              rootPortKey: null,
+            };
+          });
+
+          // Step 2: All active ports on Root Bridge are Designated Ports (DP)
+          const compLinks = activeLinks.filter(
+            (l) => compIds.includes(l.a) && compIds.includes(l.b)
+          );
+          compLinks.forEach((l) => {
+            if (l.a === root.id) {
+              ports[`${l.id}:A`].role = 'DP';
+              ports[`${l.id}:A`].state = 'FWD';
+            }
+            if (l.b === root.id) {
+              ports[`${l.id}:B`].role = 'DP';
+              ports[`${l.id}:B`].state = 'FWD';
+            }
+          });
+
+          // Step 3: Elect 1 Root Port (RP) per non-root switch
+          const nonRoots = compIds.filter((id) => id !== root.id);
+          nonRoots.forEach((swId) => {
+            const incidentLinks = adjacency[swId];
+            const candidates = incidentLinks.map((link) => {
+              const end = getLinkEnd(link, swId);
+              const neighborSw = getSwitchById(end.remoteSwitch);
+              const totalCost = dist[end.remoteSwitch] + link.cost;
+              return {
+                link,
+                end,
+                portKey: `${link.id}:${end.side}`,
+                neighborSw,
+                totalCost,
+                senderPriority: neighborSw.priority,
+                senderMacNum: macToNumber(neighborSw.mac),
+                senderPortNum: end.remotePortNum,
+                localPortNum: end.localPortNum,
+              };
+            });
+
+            candidates.sort((c1, c2) => {
+              if (c1.totalCost !== c2.totalCost) return c1.totalCost - c2.totalCost;
+              if (c1.senderPriority !== c2.senderPriority) return c1.senderPriority - c2.senderPriority;
+              if (c1.senderMacNum !== c2.senderMacNum) return c1.senderMacNum - c2.senderMacNum;
+              if (c1.senderPortNum !== c2.senderPortNum) return c1.senderPortNum - c2.senderPortNum;
+              return c1.localPortNum - c2.localPortNum;
+            });
+
+            if (candidates.length > 0) {
+              const winner = candidates[0];
+              ports[winner.portKey].role = 'RP';
+              ports[winner.portKey].state = 'FWD';
+              switchResults[swId].rootPortKey = winner.portKey;
+
+              // Build exact pedagogical explanation of tie-breaker
+              let tieRule = 'Enda vägen';
+              let explanation = '';
+              if (candidates.length === 1) {
+                explanation = `${swId} har endast en aktiv port (${winner.end.localPortName} mot ${winner.neighborSw.id}) med Root Path Cost = ${winner.totalCost}. Den blir därför Root Port (RP).`;
+              } else {
+                const runnerUp = candidates[1];
+                if (winner.totalCost < runnerUp.totalCost) {
+                  tieRule = '1. Lägst Root Path Cost';
+                  explanation = `${swId} väljer ${winner.end.localPortName} (mot ${winner.neighborSw.id}) tack vare lägst Root Path Cost (${winner.totalCost} mot ${runnerUp.totalCost} via ${runnerUp.end.localPortName}).`;
+                } else if (winner.neighborSw.id !== runnerUp.neighborSw.id) {
+                  tieRule = '2. Lägst Sender Bridge ID';
+                  if (winner.senderPriority !== runnerUp.senderPriority) {
+                    explanation = `Lika Root Path Cost (${winner.totalCost})! Tie-breaker 2 (Sender Bridge ID): grannen ${winner.neighborSw.id} har lägre prioritet (${winner.senderPriority}) än ${runnerUp.neighborSw.id} (${runnerUp.senderPriority}), så ${winner.end.localPortName} blir RP.`;
+                  } else {
+                    explanation = `Lika Root Path Cost (${winner.totalCost}) och lika grannprioritet (${winner.senderPriority})! Tie-breaker 2 (Sender Bridge ID): grannen ${winner.neighborSw.id} har lägre MAC-adress (${winner.neighborSw.mac}) än ${runnerUp.neighborSw.id} (${runnerUp.neighborSw.mac}), så ${winner.end.localPortName} blir RP.`;
+                  }
+                } else if (winner.senderPortNum < runnerUp.senderPortNum) {
+                  tieRule = '3. Lägst Sender Port ID';
+                  explanation = `Dubbelkabel till samma granne (${winner.neighborSw.id}) med lika kostnad (${winner.totalCost}) och lika Sender Bridge ID! Tie-breaker 3 (Sender Port ID): grannens ${winner.end.remotePortName} (${winner.end.remotePortId}) slår ${runnerUp.end.remotePortName} (${runnerUp.end.remotePortId}), så ${swId} väljer ${winner.end.localPortName} som RP.`;
+                } else {
+                  tieRule = '4. Lägst egen Port ID';
+                  explanation = `Lika kostnad, Sender BID och Sender Port ID. Tie-breaker 4: egen lägsta port (${winner.end.localPortName}) blir RP.`;
+                }
+              }
+
+              rpDecisions.push({
+                switchId: swId,
+                rootId: root.id,
+                winner,
+                candidates,
+                tieRule,
+                explanation,
+              });
+            }
+          });
+
+          // Step 4: Resolve remaining link segments (DP & BLK)
+          compLinks.forEach((link) => {
+            const pA = ports[`${link.id}:A`];
+            const pB = ports[`${link.id}:B`];
+
+            // Already fully decided (e.g. Root DP <-> Non-Root RP)
+            if (pA.role !== 'INIT' && pB.role !== 'INIT') {
+              return;
+            }
+
+            const swA = getSwitchById(link.a);
+            const swB = getSwitchById(link.b);
+            const costA = dist[link.a];
+            const costB = dist[link.b];
+
+            // Case 4a: One side is already DP (on Root Bridge) and the other wasn't picked as RP (parallel redundant cable to Root!)
+            if (pA.role === 'DP' && pB.role === 'INIT') {
+              pB.role = 'BLK';
+              pB.state = 'BLK';
+              dpBlkDecisions.push({
+                link,
+                dpKey: `${link.id}:A`,
+                blkKey: `${link.id}:B`,
+                dpSwitch: swA,
+                dpPortName: link.portNameA,
+                blkSwitch: swB,
+                blkPortName: link.portNameB,
+                hasBlock: true,
+                reason: `${swA.id} är Root Bridge och har redan ${link.portNameA} som Designated Port (DP). Eftersom ${swB.id} redan har valt en annan port som sin Root Port blir ${swB.id} ${link.portNameB} blockerad (BLK) för att bryta loopen på dubbelkabeln.`,
+              });
+              return;
+            }
+            if (pB.role === 'DP' && pA.role === 'INIT') {
+              pA.role = 'BLK';
+              pA.state = 'BLK';
+              dpBlkDecisions.push({
+                link,
+                dpKey: `${link.id}:B`,
+                blkKey: `${link.id}:A`,
+                dpSwitch: swB,
+                dpPortName: link.portNameB,
+                blkSwitch: swA,
+                blkPortName: link.portNameA,
+                hasBlock: true,
+                reason: `${swB.id} är Root Bridge och har redan ${link.portNameB} som Designated Port (DP). Eftersom ${swA.id} redan har valt en annan port som sin Root Port blir ${swA.id} ${link.portNameA} blockerad (BLK) för att bryta loopen på dubbelkabeln.`,
+              });
+              return;
+            }
+
+            // Case 4b: One side is already RP -> the opposite side MUST be DP (forwarding segment)
+            if (pA.role === 'RP' && pB.role === 'INIT') {
+              pB.role = 'DP';
+              pB.state = 'FWD';
+              dpBlkDecisions.push({
+                link,
+                dpKey: `${link.id}:B`,
+                blkKey: null,
+                dpSwitch: swB,
+                dpPortName: link.portNameB,
+                blkSwitch: null,
+                blkPortName: null,
+                hasBlock: false,
+                reason: `${swA.id} använder ${link.portNameA} som sin Root Port (RP) mot Root Bridge via ${swB.id}. Därför blir ${swB.id} ${link.portNameB} automatiskt Designated Port (DP) i Forwarding-läge.`,
+              });
+              return;
+            }
+            if (pB.role === 'RP' && pA.role === 'INIT') {
+              pA.role = 'DP';
+              pA.state = 'FWD';
+              dpBlkDecisions.push({
+                link,
+                dpKey: `${link.id}:A`,
+                blkKey: null,
+                dpSwitch: swA,
+                dpPortName: link.portNameA,
+                blkSwitch: null,
+                blkPortName: null,
+                hasBlock: false,
+                reason: `${swB.id} använder ${link.portNameB} som sin Root Port (RP) mot Root Bridge via ${swA.id}. Därför blir ${swA.id} ${link.portNameA} automatiskt Designated Port (DP) i Forwarding-läge.`,
+              });
+              return;
+            }
+
+            // Case 4c: Neither end is DP or RP -> Loop segment! Compare RPC then Bridge ID.
+            let aWins = false;
+            let why = '';
+            if (costA !== costB) {
+              aWins = costA < costB;
+              const winner = aWins ? swA : swB;
+              const loser = aWins ? swB : swA;
+              const wCost = aWins ? costA : costB;
+              const lCost = aWins ? costB : costA;
+              const wPort = aWins ? link.portNameA : link.portNameB;
+              const lPort = aWins ? link.portNameB : link.portNameA;
+              why = `${winner.id} har lägre Root Path Cost (${wCost}) än ${loser.id} (${lCost}). Därför blir ${winner.id} ${wPort} Designated Port (DP), medan ${loser.id} ${lPort} sätts i Blocking (BLK) för att bryta loopen.`;
+            } else {
+              const cmp = compareBridgeId(swA, swB);
+              aWins = cmp < 0;
+              const winner = aWins ? swA : swB;
+              const loser = aWins ? swB : swA;
+              const wPort = aWins ? link.portNameA : link.portNameB;
+              const lPort = aWins ? link.portNameB : link.portNameA;
+              if (winner.priority !== loser.priority) {
+                why = `Båda switcharna har lika Root Path Cost (${costA}). ${winner.id} vinner på lägre Bridge Priority (${winner.priority} mot ${loser.priority}) och får DP på ${wPort}, medan ${loser.id} sätter ${lPort} i Blocking (BLK) för att förhindra loop.`;
+              } else {
+                why = `Båda switcharna har lika Root Path Cost (${costA}) och samma prioritet (${winner.priority}). ${winner.id} vinner på lägre MAC-adress (${winner.mac}) och får DP på ${wPort}, medan ${loser.id} sätter ${lPort} i Blocking (BLK) för att bryta loopen.`;
+              }
+            }
+
+            if (aWins) {
+              pA.role = 'DP';
+              pA.state = 'FWD';
+              pB.role = 'BLK';
+              pB.state = 'BLK';
+              dpBlkDecisions.push({
+                link,
+                dpKey: `${link.id}:A`,
+                blkKey: `${link.id}:B`,
+                dpSwitch: swA,
+                dpPortName: link.portNameA,
+                blkSwitch: swB,
+                blkPortName: link.portNameB,
+                hasBlock: true,
+                reason: why,
+              });
+            } else {
+              pB.role = 'DP';
+              pB.state = 'FWD';
+              pA.role = 'BLK';
+              pA.state = 'BLK';
+              dpBlkDecisions.push({
+                link,
+                dpKey: `${link.id}:B`,
+                blkKey: `${link.id}:A`,
+                dpSwitch: swB,
+                dpPortName: link.portNameB,
+                blkSwitch: swA,
+                blkPortName: link.portNameA,
+                hasBlock: true,
+                reason: why,
+              });
+            }
+          });
+        });
+
+        return {
+          components,
+          rootBridgeIds,
+          rootReasons,
+          switchResults,
+          ports,
+          rpDecisions,
+          dpBlkDecisions,
+        };
+      }
+
+      // =========================================================================
+      // BUILD INITIAL STEP-BY-STEP CONVERGENCE TIMELINE
+      // =========================================================================
+      function clonePorts(ports) {
+        const copy = {};
+        for (const k of Object.keys(ports)) {
+          copy[k] = { ...ports[k] };
+        }
+        return copy;
+      }
+
+      function makeEmptyPorts(links, cutLinkIds) {
+        const ports = {};
+        links.forEach((l) => {
+          const isCut = cutLinkIds.has(l.id);
+          ports[`${l.id}:A`] = {
+            linkId: l.id,
+            side: 'A',
+            switchId: l.a,
+            portName: l.portNameA,
+            portNum: l.portA,
+            role: isCut ? 'DOWN' : 'NONE',
+            state: isCut ? 'DOWN' : 'NONE',
+          };
+          ports[`${l.id}:B`] = {
+            linkId: l.id,
+            side: 'B',
+            switchId: l.b,
+            portName: l.portNameB,
+            portNum: l.portB,
+            role: isCut ? 'DOWN' : 'NONE',
+            state: isCut ? 'DOWN' : 'NONE',
+          };
+        });
+        return ports;
+      }
+
+      function buildInitialSteps() {
+        const activeSwitches = getActiveSwitches();
+        const stp = computeSTP(activeSwitches, state.links, state.cutLinkIds);
+        const steps = [];
+
+        // Running snapshot of port states as we reveal steps
+        let runningPorts = makeEmptyPorts(state.links, state.cutLinkIds);
+
+        // --- STEP 1: Election of Root Bridge ---
+        const mainRootInfo = stp.rootReasons[0];
+        const allSorted = [...activeSwitches].sort(compareBridgeId);
+        let step1Html = `<p>Alla switchar skickar ut <strong>BPDU-ramar</strong> (Bridge Protocol Data Units) och jämför sina <strong>Bridge ID</strong> (Priority + MAC-adress). Lägst värde vinner och utses till nätverkets <strong>Root Bridge</strong>.</p>`;
+
+        if (stp.rootReasons.length === 1) {
+          step1Html += `<div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed"><strong>Resultat:</strong> ${mainRootInfo.reason}</div>`;
+        } else {
+          step1Html += `<div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1"><strong>Observera – Delad topologi:</strong> Nätverket består av ${stp.rootReasons.length} separata delar som saknar förbindelse. Varje del väljer sin egen Root Bridge:<ul class="list-disc list-inside mt-1">${stp.rootReasons.map((r) => `<li>${r.reason}</li>`).join('')}</ul></div>`;
+        }
+
+        step1Html += `
+          <div class="overflow-x-auto border border-slate-200 rounded-lg">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th class="px-2.5 py-1.5 font-semibold">Switch</th>
+                  <th class="px-2.5 py-1.5 font-semibold">Priority</th>
+                  <th class="px-2.5 py-1.5 font-semibold">MAC-adress</th>
+                  <th class="px-2.5 py-1.5 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${allSorted
+                  .map((sw) => {
+                    const isRoot = stp.rootBridgeIds.includes(sw.id);
+                    return `
+                      <tr class="${isRoot ? 'bg-amber-50/70 font-semibold text-slate-900' : 'text-slate-600'}">
+                        <td class="px-2.5 py-1.5 font-mono-tabular">${sw.id}</td>
+                        <td class="px-2.5 py-1.5 font-mono-tabular">${sw.priority}</td>
+                        <td class="px-2.5 py-1.5 font-mono-tabular">${sw.mac}</td>
+                        <td class="px-2.5 py-1.5">${isRoot ? 'Root Bridge' : 'Icke-root'}</td>
+                      </tr>
+                    `;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+        steps.push({
+          phase: 'Steg 1: Val av Root Bridge',
+          title: 'Steg 1: Val av Root Bridge',
+          html: step1Html,
+          ports: clonePorts(runningPorts),
+          rootBridgeIds: [...stp.rootBridgeIds],
+          showRpc: false,
+          switchResults: stp.switchResults,
+          highlightSwitches: [...stp.rootBridgeIds],
+          highlightLinks: [],
+          showBpduFlow: true,
+          isRealtime: false,
+        });
+
+        // --- STEP 2: Root Bridge Ports become DP (Forwarding) ---
+        const rootLinks = [];
+        state.links.forEach((l) => {
+          if (state.cutLinkIds.has(l.id)) return;
+          if (stp.rootBridgeIds.includes(l.a)) {
+            runningPorts[`${l.id}:A`].role = 'DP';
+            runningPorts[`${l.id}:A`].state = 'FWD';
+            rootLinks.push(l.id);
+          }
+          if (stp.rootBridgeIds.includes(l.b)) {
+            runningPorts[`${l.id}:B`].role = 'DP';
+            runningPorts[`${l.id}:B`].state = 'FWD';
+            rootLinks.push(l.id);
+          }
+        });
+
+        const rootPortLabels = [];
+        stp.rootBridgeIds.forEach((rid) => {
+          const rPorts = Object.values(runningPorts)
+            .filter((p) => p.switchId === rid && p.role === 'DP')
+            .map((p) => `${rid} ${p.portName}`);
+          rootPortLabels.push(...rPorts);
+        });
+
+        const step2Html = `
+          <p>En <strong>Root Bridge</strong> har kostnad <strong>0</strong> till sig själv och blockerar aldrig någon av sina egna portar.</p>
+          <p>Därför blir alla aktiva portar på Root Bridge automatiskt <strong>Designated Ports (DP)</strong> och sätts i <strong>Forwarding</strong>-läge (gröna).</p>
+          <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs leading-relaxed">
+            <strong>Aktiverade DP-portar:</strong> ${rootPortLabels.length > 0 ? `<span class="font-mono-tabular">${rootPortLabels.join(', ')}</span>` : 'Inga aktiva kablar anslutna till Root Bridge.'}
+          </div>
+        `;
+
+        steps.push({
+          phase: 'Steg 2: Root Bridge-portar (DP)',
+          title: 'Steg 2: Alla portar på Root Bridge blir DP',
+          html: step2Html,
+          ports: clonePorts(runningPorts),
+          rootBridgeIds: [...stp.rootBridgeIds],
+          showRpc: true,
+          switchResults: stp.switchResults,
+          highlightSwitches: [...stp.rootBridgeIds],
+          highlightLinks: rootLinks,
+          showBpduFlow: false,
+          isRealtime: false,
+        });
+
+        // --- STEP 3: Root Port (RP) Election per non-root switch ---
+        stp.rpDecisions.forEach((dec, idx) => {
+          runningPorts[dec.winner.portKey].role = 'RP';
+          runningPorts[dec.winner.portKey].state = 'FWD';
+
+          const subLabel = stp.rpDecisions.length > 1 ? `Steg 3 (${idx + 1}/${stp.rpDecisions.length})` : 'Steg 3';
+          const candRows = dec.candidates
+            .map((c) => {
+              const isWin = c.portKey === dec.winner.portKey;
+              return `
+                <tr class="${isWin ? 'bg-emerald-50/80 font-semibold text-emerald-950' : 'text-slate-600'}">
+                  <td class="px-2 py-1.5 font-mono-tabular">${c.end.localPortName}</td>
+                  <td class="px-2 py-1.5 font-mono-tabular">${c.neighborSw.id} (${c.end.remotePortName})</td>
+                  <td class="px-2 py-1.5 font-mono-tabular">${c.totalCost}</td>
+                  <td class="px-2 py-1.5 font-mono-tabular">${c.senderPriority}.${shortMac(c.neighborSw.mac)}</td>
+                  <td class="px-2 py-1.5 font-mono-tabular">${c.end.remotePortId}</td>
+                </tr>
+              `;
+            })
+            .join('');
+
+          const html = `
+            <p>Varje icke-root switch måste välja exakt <strong>en Root Port (RP)</strong> – den port som ger bäst väg till Root Bridge (${dec.rootId}).</p>
+            <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs leading-relaxed">
+              <div><strong>Avgörande regel:</strong> ${dec.tieRule}</div>
+              <div class="mt-1">${dec.explanation}</div>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-[11px] text-left">
+                <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th class="px-2 py-1.5 font-semibold">Port</th>
+                    <th class="px-2 py-1.5 font-semibold">Granne</th>
+                    <th class="px-2 py-1.5 font-semibold">Cost</th>
+                    <th class="px-2 py-1.5 font-semibold">Sender BID</th>
+                    <th class="px-2 py-1.5 font-semibold">S.Port</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${candRows}
+                </tbody>
+              </table>
+            </div>
+          `;
+
+          steps.push({
+            phase: `${subLabel}: Root Port på ${dec.switchId}`,
+            title: `${subLabel}: Val av Root Port (RP) på ${dec.switchId}`,
+            html,
+            ports: clonePorts(runningPorts),
+            rootBridgeIds: [...stp.rootBridgeIds],
+            showRpc: true,
+            switchResults: stp.switchResults,
+            highlightSwitches: [dec.switchId],
+            highlightLinks: [dec.winner.link.id],
+            showBpduFlow: false,
+            isRealtime: false,
+          });
+        });
+
+        // --- STEP 4: Remaining segments (DP & BLK) ---
+        if (stp.dpBlkDecisions.length === 0) {
+          steps.push({
+            phase: 'Steg 4: Kontroll av loopar',
+            title: 'Steg 4: Inga återstående loopsegment',
+            html: `<p>Alla aktiva länkar har redan både en <strong>Designated Port (DP)</strong> och en <strong>Root Port (RP)</strong>. Det finns ingen fysisk loop i denna topologi, så ingen port behöver sättas i <strong>Blocking (BLK)</strong>.</p>`,
+            ports: clonePorts(runningPorts),
+            rootBridgeIds: [...stp.rootBridgeIds],
+            showRpc: true,
+            switchResults: stp.switchResults,
+            highlightSwitches: [],
+            highlightLinks: [],
+            showBpduFlow: false,
+            isRealtime: false,
+          });
+        } else {
+          stp.dpBlkDecisions.forEach((dec, idx) => {
+            if (dec.dpKey) {
+              runningPorts[dec.dpKey].role = 'DP';
+              runningPorts[dec.dpKey].state = 'FWD';
+            }
+            if (dec.blkKey) {
+              runningPorts[dec.blkKey].role = 'BLK';
+              runningPorts[dec.blkKey].state = 'BLK';
+            }
+
+            const subLabel =
+              stp.dpBlkDecisions.length > 1
+                ? `Steg 4 (${idx + 1}/${stp.dpBlkDecisions.length})`
+                : 'Steg 4';
+            const segTitle = `${dec.link.a} (${dec.link.portNameA}) ↔ ${dec.link.b} (${dec.link.portNameB})`;
+            const boxClass = dec.hasBlock
+              ? 'bg-red-50 border-red-200 text-red-950'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-950';
+
+            const html = `
+              <p>Nu utvärderas länksegmentet <strong class="font-mono-tabular">${segTitle}</strong>. Varje segment får bara ha en Designated Port (DP) – om ingen av portarna är en RP måste den sämre änden blockeras för att förhindra en Layer 2-loop.</p>
+              <div class="p-3 rounded-lg border ${boxClass} text-xs leading-relaxed">
+                <strong>Beslut:</strong> ${dec.reason}
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
+                  <div class="text-[11px] text-emerald-800 font-medium">Designated Port (DP)</div>
+                  <div class="font-mono-tabular font-bold text-emerald-950 mt-0.5">${dec.dpSwitch.id} · ${dec.dpPortName}</div>
+                  <div class="text-[11px] text-emerald-700">Forwarding (Grön)</div>
+                </div>
+                ${
+                  dec.hasBlock
+                    ? `<div class="p-2.5 rounded-lg bg-red-50/70 border border-red-200">
+                         <div class="text-[11px] text-red-800 font-medium">Alternate / Blocking</div>
+                         <div class="font-mono-tabular font-bold text-red-950 mt-0.5">${dec.blkSwitch.id} · ${dec.blkPortName}</div>
+                         <div class="text-[11px] text-red-700">Blocking – Loop bruten</div>
+                       </div>`
+                    : `<div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
+                         <div class="text-[11px] text-emerald-800 font-medium">Motsatt ände</div>
+                         <div class="font-mono-tabular font-bold text-emerald-950 mt-0.5">Redan Root Port (RP)</div>
+                         <div class="text-[11px] text-emerald-700">Forwarding (Grön)</div>
+                       </div>`
+                }
+              </div>
+            `;
+
+            steps.push({
+              phase: `${subLabel}: DP & BLK på ${dec.link.a}–${dec.link.b}`,
+              title: `${subLabel}: ${dec.hasBlock ? 'Val av DP och Blocking (BLK)' : 'Bekräftelse av Designated Port (DP)'}`,
+              html,
+              ports: clonePorts(runningPorts),
+              rootBridgeIds: [...stp.rootBridgeIds],
+              showRpc: true,
+              switchResults: stp.switchResults,
+              highlightSwitches: [dec.link.a, dec.link.b],
+              highlightLinks: [dec.link.id],
+              showBpduFlow: false,
+              isRealtime: false,
+            });
+          });
+        }
+
+        // --- FINAL STEP: Stable Realtime Mode ---
+        const blockedList = Object.values(stp.ports)
+          .filter((p) => p.role === 'BLK')
+          .map((p) => `${p.switchId} ${p.portName}`);
+        const activeCount = state.links.filter((l) => {
+          if (state.cutLinkIds.has(l.id)) return false;
+          const pA = stp.ports[`${l.id}:A`];
+          const pB = stp.ports[`${l.id}:B`];
+          return pA.state === 'FWD' && pB.state === 'FWD';
+        }).length;
+
+        const realtimeHtml = `
+          <p><strong>Nätverket har konvergerat!</strong> Spanning Tree har skapat en helt loop-fri aktiv topologi där användartrafik (gröna paket) nu flödar längs alla aktiva länkar.</p>
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
+            <div><strong>Root Bridge:</strong> <span class="font-mono-tabular font-semibold text-slate-900">${stp.rootBridgeIds.join(', ')}</span></div>
+            <div><strong>Aktiva länkar i Forwarding:</strong> <span class="font-mono-tabular font-semibold text-emerald-700">${activeCount} st</span></div>
+            <div><strong>Blockerade portar (BLK):</strong> <span class="font-mono-tabular font-semibold text-red-700">${blockedList.length > 0 ? blockedList.join(', ') : 'Inga (ingen loop)'}</span></div>
+          </div>
+          <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-950 text-xs leading-relaxed">
+            <strong>Testa länkbrott:</strong> Klicka på valfri aktiv grön kabel i topologin för att klippa av den och se hur STP upptäcker felet och konvergerar om via <em>Listening → Learning → Forwarding</em>!
+          </div>
+        `;
+
+        steps.push({
+          phase: 'Stabilt Realtidsläge',
+          title: 'Stabilt Realtidsläge – Konvergerat nätverk',
+          html: realtimeHtml,
+          ports: clonePorts(stp.ports),
+          rootBridgeIds: [...stp.rootBridgeIds],
+          showRpc: true,
+          switchResults: stp.switchResults,
+          highlightSwitches: [],
+          highlightLinks: [],
+          showBpduFlow: false,
+          isRealtime: true,
+        });
+
+        state.lastConvergedResult = stp;
+        return steps;
+      }
+
+      // =========================================================================
+      // BUILD RE-CONVERGENCE TIMELINE ON LINK CUT OR LINK REPAIR
+      // =========================================================================
+      function buildReconvergenceSteps(changedLink, wasCutAction) {
+        const prevStp = state.lastConvergedResult;
+        const activeSwitches = getActiveSwitches();
+        const nextStp = computeSTP(activeSwitches, state.links, state.cutLinkIds);
+
+        const prevPortA = prevStp.ports[`${changedLink.id}:A`];
+        const prevPortB = prevStp.ports[`${changedLink.id}:B`];
+
+        // Identify which ports need to open (transition to FWD from BLK, DOWN, or NONE)
+        const openingPortKeys = [];
+        const closingPortKeys = [];
+        Object.keys(nextStp.ports).forEach((key) => {
+          const prevP = prevStp.ports[key];
+          const nextP = nextStp.ports[key];
+          if (nextP.state === 'FWD' && prevP.state !== 'FWD') {
+            openingPortKeys.push(key);
+          }
+          if (nextP.state === 'BLK' && prevP.state !== 'BLK') {
+            closingPortKeys.push(key);
+          }
+        });
+
+        const rootChanged =
+          prevStp.rootBridgeIds.join(',') !== nextStp.rootBridgeIds.join(',');
+
+        const linkLabel = `${changedLink.a} (${changedLink.portNameA}) ↔ ${changedLink.b} (${changedLink.portNameB})`;
+        const steps = [];
+
+        // Special case: Cut a cable that already had a BLK port -> no active traffic impacted!
+        if (
+          wasCutAction &&
+          openingPortKeys.length === 0 &&
+          closingPortKeys.length === 0 &&
+          !rootChanged &&
+          (prevPortA.role === 'BLK' || prevPortB.role === 'BLK')
+        ) {
+          const stablePorts = clonePorts(nextStp.ports);
+          steps.push({
+            phase: 'Länkbrott på blockerad reservlänk',
+            title: 'Kabelbrott – Ingen aktiv trafik påverkades',
+            html: `
+              <p>Du klippte kabeln <strong class="font-mono-tabular">${linkLabel}</strong>. Eftersom ena änden redan stod i <strong>Blocking (BLK)</strong> skickades ingen datatrafik över den här länken.</p>
+              <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs leading-relaxed">
+                <strong>Resultat:</strong> Den aktiva topologin förblir opåverkad och ingen omkonvergering krävs. Klicka på en <strong>grön aktiv kabel</strong> för att trigga omkonvergering, eller klicka på den avklippta kabeln för att laga den!
+              </div>
+            `,
+            ports: stablePorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: [],
+            highlightLinks: [changedLink.id],
+            showBpduFlow: false,
+            isRealtime: true,
+          });
+          state.lastConvergedResult = nextStp;
+          return steps;
+        }
+
+        // --- RE-CONVERGENCE STEP 1: Event detected ---
+        const detectPorts = clonePorts(prevStp.ports);
+        if (wasCutAction) {
+          detectPorts[`${changedLink.id}:A`].role = 'DOWN';
+          detectPorts[`${changedLink.id}:A`].state = 'DOWN';
+          detectPorts[`${changedLink.id}:B`].role = 'DOWN';
+          detectPorts[`${changedLink.id}:B`].state = 'DOWN';
+        } else {
+          // Restored link starts in Blocking/Init before Listening
+          detectPorts[`${changedLink.id}:A`].role = 'INIT';
+          detectPorts[`${changedLink.id}:A`].state = 'BLK';
+          detectPorts[`${changedLink.id}:B`].role = 'INIT';
+          detectPorts[`${changedLink.id}:B`].state = 'BLK';
+        }
+
+        const openingDesc = openingPortKeys
+          .map((k) => `${nextStp.ports[k].switchId} ${nextStp.ports[k].portName} (blir ${nextStp.ports[k].role})`)
+          .join(', ');
+        const closingDesc = closingPortKeys
+          .map((k) => `${nextStp.ports[k].switchId} ${nextStp.ports[k].portName}`)
+          .join(', ');
+
+        let step1Text = '';
+        if (wasCutAction) {
+          step1Text = `
+            <p><strong>Länkbrott upptäckt!</strong> Kabeln <span class="font-mono-tabular font-semibold">${linkLabel}</span> bröts. Switcharna tappar länk-signalen (och slutar ta emot BPDU:er längs vägen) och startar omedelbart en <strong>STP-omräkning</strong>.</p>
+            ${
+              rootChanged
+                ? `<div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed"><strong>Nytt Root Bridge-val:</strong> Länkbrottet delade nätverket eller isolerade tidigare Root Bridge! Ny aktiv Root Bridge-uppsättning: <span class="font-mono-tabular font-semibold">${nextStp.rootBridgeIds.join(', ')}</span>.</div>`
+                : `<div class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-950 text-xs leading-relaxed"><strong>Trafikavbrott:</strong> ${openingPortKeys.length > 0 ? `STP har identifierat en reservväg via <span class="font-mono-tabular font-semibold">${openingDesc}</span>. Porten kan dock inte öppnas direkt utan måste gå igenom Listening och Learning först.` : 'Det finns ingen reservkabel kvar för att nå den bortkopplade delen av nätverket.'}</div>`
+            }
+          `;
+        } else {
+          step1Text = `
+            <p><strong>Kabel lagad!</strong> Länken <span class="font-mono-tabular font-semibold">${linkLabel}</span> är åter inkopplad. Switcharna utbyter omedelbart BPDU:er över den återställda länken och räknar om den optimala Spanning Tree-topologin.</p>
+            <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-950 text-xs leading-relaxed">
+              ${
+                openingPortKeys.length > 0
+                  ? `Den lagade länken ger en bättre väg tillbaka mot Root Bridge! Portar som öppnas: <span class="font-mono-tabular font-semibold">${openingDesc}</span>.${closingPortKeys.length > 0 ? ` Reservporten <span class="font-mono-tabular font-semibold">${closingDesc}</span> sätts omedelbart i <strong>Blocking (BLK)</strong> för att förhindra en tillfällig loop.` : ''}`
+                  : `Den lagade länken utvärderas men blir en reservlänk (BLK) eftersom befintliga vägar redan är bättre.`
+              }
+            </div>
+          `;
+        }
+
+        steps.push({
+          phase: wasCutAction ? 'Omräkning 1: Länkbrott upptäckt' : 'Omräkning 1: Kabel lagad',
+          title: wasCutAction ? 'Omräkning: Kabelbrott upptäckt!' : 'Omräkning: Lagad kabel detekterad',
+          html: step1Text,
+          ports: detectPorts,
+          rootBridgeIds: [...prevStp.rootBridgeIds],
+          showRpc: true,
+          switchResults: prevStp.switchResults,
+          highlightSwitches: [changedLink.a, changedLink.b],
+          highlightLinks: [changedLink.id],
+          showBpduFlow: true,
+          isRealtime: false,
+        });
+
+        // If any ports are transitioning from BLK/DOWN to FWD, show Listening (15s) -> Learning (15s)
+        if (openingPortKeys.length > 0) {
+          // --- RE-CONVERGENCE STEP 2: LISTENING (15s) ---
+          const lsnPorts = clonePorts(nextStp.ports);
+          openingPortKeys.forEach((k) => {
+            lsnPorts[k].state = 'LSN';
+          });
+          const openingLinks = Array.from(
+            new Set(openingPortKeys.map((k) => nextStp.ports[k].linkId))
+          );
+          const openingSwitches = Array.from(
+            new Set(openingPortKeys.map((k) => nextStp.ports[k].switchId))
+          );
+
+          steps.push({
+            phase: 'Omräkning 2: Listening (15 sek)',
+            title: 'Övergångstillstånd: Listening (15 sekunder)',
+            html: `
+              <p>Portar som ska öppnas går först in i tillståndet <strong>Listening (LSN)</strong> under en Forward Delay-period (<strong>15 sekunder</strong> i IEEE 802.1D).</p>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Portar i Listening:</strong> <span class="font-mono-tabular font-semibold">${openingDesc}</span></div>
+                <div><strong>Vad händer?</strong> Porten tar emot och skickar BPDU:er för att bekräfta att ingen loop existerar. <strong>Ingen datatrafik</strong> skickas och inga MAC-adresser lärs in ännu.</div>
+              </div>
+              ${
+                closingPortKeys.length > 0
+                  ? `<p class="text-xs text-slate-600">Notera att <span class="font-mono-tabular font-semibold text-red-700">${closingDesc}</span> flyttades till <strong>Blocking (BLK)</strong> omedelbart – STP väntar aldrig med att blockera!</p>`
+                  : ''
+              }
+            `,
+            ports: lsnPorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: openingSwitches,
+            highlightLinks: openingLinks,
+            showBpduFlow: true,
+            isRealtime: false,
+          });
+
+          // --- RE-CONVERGENCE STEP 3: LEARNING (15s) ---
+          const lrnPorts = clonePorts(nextStp.ports);
+          openingPortKeys.forEach((k) => {
+            lrnPorts[k].state = 'LRN';
+          });
+
+          steps.push({
+            phase: 'Omräkning 3: Learning (15 sek)',
+            title: 'Övergångstillstånd: Learning (15 sekunder)',
+            html: `
+              <p>Efter 15 sekunder i Listening går porten vidare till <strong>Learning (LRN)</strong> i ytterligare <strong>15 sekunder</strong>.</p>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Portar i Learning:</strong> <span class="font-mono-tabular font-semibold">${openingDesc}</span></div>
+                <div><strong>Vad händer?</strong> Switchen börjar nu fylla sin <strong>MAC-adresstabell</strong> med inkommande ramar för att minska onödig flooding, men vidarebefordrar fortfarande <strong>ingen användartrafik</strong>.</div>
+              </div>
+            `,
+            ports: lrnPorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: openingSwitches,
+            highlightLinks: openingLinks,
+            showBpduFlow: false,
+            isRealtime: false,
+          });
+        }
+
+        // --- FINAL RE-CONVERGENCE STEP: FORWARDING & STABLE REALTIME ---
+        const blockedList = Object.values(nextStp.ports)
+          .filter((p) => p.role === 'BLK')
+          .map((p) => `${p.switchId} ${p.portName}`);
+        const activeCount = state.links.filter((l) => {
+          if (state.cutLinkIds.has(l.id)) return false;
+          const pA = nextStp.ports[`${l.id}:A`];
+          const pB = nextStp.ports[`${l.id}:B`];
+          return pA.state === 'FWD' && pB.state === 'FWD';
+        }).length;
+
+        const finalMsg =
+          openingPortKeys.length > 0
+            ? `<p><strong>Forwarding uppnått – Nätverket är stabilt igen!</strong> Portarna <span class="font-mono-tabular font-semibold text-emerald-800">${openingDesc}</span> har nu nått <strong>Forwarding</strong> (gröna) och tagit över trafiken helt utan loopar.</p>`
+            : `<p><strong>Omräkning klar – Stabilt Realtidsläge!</strong> STP har uppdaterat alla portroller efter ändringen på <span class="font-mono-tabular font-semibold">${linkLabel}</span>.</p>`;
+
+        steps.push({
+          phase: 'Stabilt Realtidsläge',
+          title: 'Omkonvergering klar – Stabilt Realtidsläge',
+          html: `
+            ${finalMsg}
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
+              <div><strong>Root Bridge:</strong> <span class="font-mono-tabular font-semibold text-slate-900">${nextStp.rootBridgeIds.join(', ')}</span></div>
+              <div><strong>Aktiva länkar i Forwarding:</strong> <span class="font-mono-tabular font-semibold text-emerald-700">${activeCount} st</span></div>
+              <div><strong>Blockerade portar (BLK):</strong> <span class="font-mono-tabular font-semibold text-red-700">${blockedList.length > 0 ? blockedList.join(', ') : 'Inga'}</span></div>
+              <div><strong>Avklippta kablar:</strong> <span class="font-mono-tabular font-semibold text-slate-900">${state.cutLinkIds.size} st</span></div>
+            </div>
+            <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-950 text-xs leading-relaxed">
+              Klicka på en avklippt kabel för att <strong>laga</strong> den, eller klipp en annan aktiv kabel för att testa ytterligare felscenarier.
+            </div>
+          `,
+          ports: clonePorts(nextStp.ports),
+          rootBridgeIds: [...nextStp.rootBridgeIds],
+          showRpc: true,
+          switchResults: nextStp.switchResults,
+          highlightSwitches: [],
+          highlightLinks: [],
+          showBpduFlow: false,
+          isRealtime: true,
+        });
+
+        state.lastConvergedResult = nextStp;
+        return steps;
+      }
+
+      // =========================================================================
+      // GEOMETRY FOR CABLES & PORT BADGES (ZERO-OVERLAP CURVE MATH)
+      // =========================================================================
+      function getSwitchPos(id) {
+        return LAYOUTS[state.switchCount][id];
+      }
+
+      function computeLinkGeometry(link) {
+        const p1 = getSwitchPos(link.a);
+        const p2 = getSwitchPos(link.b);
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len;
+        const uy = dy / len;
+        // Unit normal perpendicular to chord
+        const nx = -uy;
+        const ny = ux;
+
+        // Curve separation for 2 parallel cables
+        let curveOffset = 0;
+        let anchorShift = 0;
+        if (link.totalInPair === 2) {
+          const sign = link.cableIndex === 0 ? -1 : 1;
+          curveOffset = sign * 52;
+          anchorShift = sign * 18;
+        }
+
+        // Shift start/end slightly perpendicular on double cables so they exit neatly apart
+        const sx = p1.x + nx * anchorShift;
+        const sy = p1.y + ny * anchorShift;
+        const ex = p2.x + nx * anchorShift;
+        const ey = p2.y + ny * anchorShift;
+
+        const mx = (sx + ex) / 2 + nx * curveOffset;
+        const my = (sy + ey) / 2 + ny * curveOffset;
+
+        // Quadratic Bezier point evaluator
+        function evalBezier(t) {
+          const mt = 1 - t;
+          return {
+            x: mt * mt * sx + 2 * mt * t * mx + t * t * ex,
+            y: mt * mt * sy + 2 * mt * t * my + t * t * ey,
+          };
+        }
+
+        // Find parameter t where Bezier exits the switch card rectangle
+        function findExitPoint(center, fromStart) {
+          const padX = SWITCH_BOX_HALF_W + 22;
+          const padY = SWITCH_BOX_HALF_H + 18;
+          const stepsCount = 60;
+          for (let i = 1; i <= stepsCount; i++) {
+            const frac = (i / stepsCount) * 0.45;
+            const t = fromStart ? frac : 1 - frac;
+            const pt = evalBezier(t);
+            if (Math.abs(pt.x - center.x) >= padX || Math.abs(pt.y - center.y) >= padY) {
+              return { x: pt.x, y: pt.y, t };
+            }
+          }
+          return evalBezier(fromStart ? 0.25 : 0.75);
+        }
+
+        const portPosA = findExitPoint(p1, true);
+        const portPosB = findExitPoint(p2, false);
+
+        // Avoid midpoint collision on 4-switch crossing diagonals (SW1-SW4 vs SW2-SW3)
+        let midT = 0.5;
+        if (state.switchCount === 4) {
+          if (link.pairKey === 'SW1-SW4') midT = 0.37;
+          if (link.pairKey === 'SW2-SW3') midT = 0.63;
+        }
+        const midPt = evalBezier(midT);
+
+        return {
+          pathD: `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
+          sx, sy, mx, my, ex, ey,
+          portPosA,
+          portPosB,
+          midPt,
+          evalBezier,
+        };
+      }
+
+      // =========================================================================
+      // AUTO-PLAY CONTROLLER
+      // =========================================================================
+      function stopAutoPlay() {
+        if (state.autoPlayTimer !== null) {
+          clearInterval(state.autoPlayTimer);
+          state.autoPlayTimer = null;
+        }
+      }
+
+      function startAutoPlay(intervalMs = 2400) {
+        stopAutoPlay();
+        if (state.currentStepIndex >= state.steps.length - 1) {
+          state.currentStepIndex = 0;
+          render();
+        }
+        state.autoPlayTimer = setInterval(() => {
+          if (state.currentStepIndex < state.steps.length - 1) {
+            state.currentStepIndex += 1;
+            render();
+          } else {
+            stopAutoPlay();
+            render();
+          }
+        }, intervalMs);
+        render();
+      }
+
+      function toggleAutoPlay() {
+        if (state.autoPlayTimer !== null) {
+          stopAutoPlay();
+          render();
+        } else {
+          startAutoPlay(2400);
+        }
+      }
+
+      // =========================================================================
+      // TRAFFIC ANIMATION (REALTIME MODE ONLY)
+      // =========================================================================
+      function stopTrafficAnimation() {
+        if (state.trafficAnimId !== null) {
+          cancelAnimationFrame(state.trafficAnimId);
+          state.trafficAnimId = null;
+        }
+        const layer = document.getElementById('layer-traffic');
+        if (layer) layer.innerHTML = '';
+        state.trafficParticles = [];
+      }
+
+      function startTrafficAnimation(currentStep) {
+        stopTrafficAnimation();
+        const prefersReduced =
+          window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (prefersReduced) return;
+
+        const layer = document.getElementById('layer-traffic');
+        if (!layer) return;
+
+        // Spawn 2 green packets per active forwarding link (bidirectional)
+        const particles = [];
+        state.links.forEach((link) => {
+          if (state.cutLinkIds.has(link.id)) return;
+          const pA = currentStep.ports[`${link.id}:A`];
+          const pB = currentStep.ports[`${link.id}:B`];
+          if (!pA || !pB) return;
+
+          const geom = computeLinkGeometry(link);
+
+          // Active Forwarding Link (DP <-> RP or DP <-> DP): traffic flows freely end-to-end!
+          if (pA.state === 'FWD' && pB.state === 'FWD') {
+            for (let dir = 0; dir < 2; dir++) {
+              const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+              circle.setAttribute('r', '4.2');
+              circle.setAttribute('fill', '#10b981');
+              circle.setAttribute('stroke', '#ffffff');
+              circle.setAttribute('stroke-width', '1.5');
+              layer.appendChild(circle);
+              particles.push({
+                el: circle,
+                geom,
+                t: dir === 0 ? 0.18 : 0.82,
+                dir: dir === 0 ? 1 : -1,
+                speed: 0.0042,
+                minT: 0.16,
+                maxT: 0.84,
+                blocked: false,
+              });
+            }
+          } else if (
+            (pA.state === 'FWD' && pB.state === 'BLK') ||
+            (pB.state === 'FWD' && pA.state === 'BLK')
+          ) {
+            // Subtle frame approaching from DP side and stopping right before BLK port!
+            const fromA = pA.state === 'FWD';
+            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            circle.setAttribute('r', '3.6');
+            circle.setAttribute('fill', '#94a3b8');
+            circle.setAttribute('stroke', '#ffffff');
+            circle.setAttribute('stroke-width', '1.2');
+            circle.setAttribute('opacity', '0.75');
+            layer.appendChild(circle);
+            particles.push({
+              el: circle,
+              geom,
+              t: fromA ? 0.18 : 0.82,
+              dir: fromA ? 1 : -1,
+              speed: 0.0026,
+              minT: fromA ? 0.18 : 0.3,
+              maxT: fromA ? 0.7 : 0.82,
+              blocked: true,
+              resetT: fromA ? 0.18 : 0.82,
+            });
+          }
+        });
+
+        state.trafficParticles = particles;
+        if (particles.length === 0) return;
+
+        function tick() {
+          for (const p of state.trafficParticles) {
+            p.t += p.dir * p.speed;
+            if (p.blocked) {
+              if ((p.dir > 0 && p.t >= p.maxT) || (p.dir < 0 && p.t <= p.minT)) {
+                p.t = p.resetT;
+              }
+            } else {
+              if (p.t >= p.maxT) {
+                p.t = p.maxT;
+                p.dir = -1;
+              } else if (p.t <= p.minT) {
+                p.t = p.minT;
+                p.dir = 1;
+              }
+            }
+            const pt = p.geom.evalBezier(p.t);
+            p.el.setAttribute('cx', pt.x.toFixed(1));
+            p.el.setAttribute('cy', pt.y.toFixed(1));
+          }
+          state.trafficAnimId = requestAnimationFrame(tick);
+        }
+
+        state.trafficAnimId = requestAnimationFrame(tick);
+      }
+
+      // =========================================================================
+      // USER ACTIONS
+      // =========================================================================
+      function setSwitchCount(count) {
+        stopAutoPlay();
+        stopTrafficAnimation();
+        state.switchCount = count;
+        state.mode = 'config';
+        state.cutLinkIds.clear();
+        state.configWarning = '';
+
+        // Ensure sensible default cables if current count has 0 cables
+        const pairs = getAllPairs(count);
+        const total = pairs.reduce((acc, p) => acc + (state.pairCables[p.key] || 0), 0);
+        if (total === 0) {
+          if (count === 2) {
+            state.pairCables['SW1-SW2'] = 2;
+          } else {
+            pairs.forEach((p) => {
+              state.pairCables[p.key] = 1;
+            });
+          }
+        }
+        rebuildLinksFromConfig();
+        render();
+      }
+
+      function cyclePairCables(pairKey) {
+        if (state.mode !== 'config') return;
+        const cur = state.pairCables[pairKey] || 0;
+        state.pairCables[pairKey] = (cur + 1) % 3;
+        state.configWarning = '';
+        rebuildLinksFromConfig();
+        render();
+      }
+
+      function setPairCables(pairKey, count) {
+        if (state.mode !== 'config') return;
+        state.pairCables[pairKey] = count;
+        state.configWarning = '';
+        rebuildLinksFromConfig();
+        render();
+      }
+
+      function applyPreset(preset) {
+        stopAutoPlay();
+        stopTrafficAnimation();
+        state.mode = 'config';
+        state.cutLinkIds.clear();
+        state.configWarning = '';
+
+        // Reset all pairs to 0 first
+        Object.keys(state.pairCables).forEach((k) => (state.pairCables[k] = 0));
+
+        if (preset === 'triangle') {
+          state.switchCount = 3;
+          state.pairCables['SW1-SW2'] = 1;
+          state.pairCables['SW1-SW3'] = 1;
+          state.pairCables['SW2-SW3'] = 1;
+        } else if (preset === 'fullmesh') {
+          state.switchCount = 4;
+          getAllPairs(4).forEach((p) => {
+            state.pairCables[p.key] = 1;
+          });
+        } else if (preset === 'random') {
+          const pairs = getAllPairs(state.switchCount);
+          if (state.switchCount === 2) {
+            state.pairCables['SW1-SW2'] = Math.random() < 0.7 ? 2 : 1;
+          } else {
+            // Ensure connected spanning backbone + random extras & double cables
+            const ids = ['SW1', 'SW2', 'SW3', 'SW4'].slice(0, state.switchCount);
+            for (let i = 0; i < ids.length; i++) {
+              const a = ids[i];
+              const b = ids[(i + 1) % ids.length];
+              const key = compareSwitchIdOrder(a, b) < 0 ? `${a}-${b}` : `${b}-${a}`;
+              state.pairCables[key] = Math.random() < 0.35 ? 2 : 1;
+            }
+            pairs.forEach((p) => {
+              if (state.pairCables[p.key] === 0) {
+                const r = Math.random();
+                state.pairCables[p.key] = r < 0.45 ? 0 : r < 0.85 ? 1 : 2;
+              }
+            });
+          }
+        }
+        rebuildLinksFromConfig();
+        render();
+      }
+
+      function randomizeMacs() {
+        if (state.mode !== 'config') return;
+        const used = new Set();
+        state.switches.forEach((sw) => {
+          let val;
+          do {
+            val = Math.floor(Math.random() * 240) + 10; // 0x0A..0xF9
+          } while (used.has(val));
+          used.add(val);
+          const hex = val.toString(16).toUpperCase().padStart(2, '0');
+          sw.mac = `00:00:00:00:00:${hex}`;
+        });
+        render();
+      }
+
+      function updateSwitchPriority(switchId, priority) {
+        if (state.mode !== 'config') return;
+        const sw = getSwitchById(switchId);
+        if (sw) {
+          sw.priority = parseInt(priority, 10);
+          render();
+        }
+      }
+
+      function startSimulation() {
+        rebuildLinksFromConfig();
+        if (state.links.length === 0) {
+          state.configWarning = 'Koppla in minst en kabel mellan switcharna innan du startar simuleringen.';
+          render();
+          return;
+        }
+        state.configWarning = '';
+        stopAutoPlay();
+        stopTrafficAnimation();
+        state.cutLinkIds.clear();
+        state.isReconvergence = false;
+        state.steps = buildInitialSteps();
+        state.currentStepIndex = 0;
+        state.mode = 'simulation';
+        render();
+      }
+
+      function returnToConfig() {
+        stopAutoPlay();
+        stopTrafficAnimation();
+        state.mode = 'config';
+        state.cutLinkIds.clear();
+        state.steps = [];
+        state.currentStepIndex = 0;
+        state.isReconvergence = false;
+        rebuildLinksFromConfig();
+        render();
+      }
+
+      function stepNext() {
+        stopAutoPlay();
+        if (state.currentStepIndex < state.steps.length - 1) {
+          state.currentStepIndex += 1;
+          render();
+        }
+      }
+
+      function stepPrev() {
+        stopAutoPlay();
+        if (state.currentStepIndex > 0) {
+          state.currentStepIndex -= 1;
+          render();
+        }
+      }
+
+      function handleLinkClickInSimulation(linkId) {
+        const currentStep = state.steps[state.currentStepIndex];
+        if (!currentStep || !currentStep.isRealtime) return;
+
+        const link = state.links.find((l) => l.id === linkId);
+        if (!link) return;
+
+        stopAutoPlay();
+        stopTrafficAnimation();
+
+        let wasCutAction = false;
+        if (state.cutLinkIds.has(linkId)) {
+          state.cutLinkIds.delete(linkId);
+          wasCutAction = false;
+        } else {
+          state.cutLinkIds.add(linkId);
+          wasCutAction = true;
+        }
+
+        state.isReconvergence = true;
+        state.steps = buildReconvergenceSteps(link, wasCutAction);
+        state.currentStepIndex = 0;
+
+        // If multi-step re-convergence, start gentle slow auto-play so the user sees
+        // Detected -> Listening -> Learning -> Forwarding unfold (and can pause/step anytime!)
+        if (state.steps.length > 1) {
+          render();
+          startAutoPlay(2600);
+        } else {
+          render();
+        }
+      }
+
+      function repairAllCables() {
+        if (state.cutLinkIds.size === 0) return;
+        const firstCutId = Array.from(state.cutLinkIds)[0];
+        const link = state.links.find((l) => l.id === firstCutId);
+        stopAutoPlay();
+        stopTrafficAnimation();
+        state.cutLinkIds.clear();
+        state.isReconvergence = true;
+        state.steps = buildReconvergenceSteps(link || state.links[0], false);
+        state.currentStepIndex = 0;
+        render();
+        if (state.steps.length > 1) {
+          startAutoPlay(2400);
+        }
+      }
+
+      // =========================================================================
+      // RENDERING
+      // =========================================================================
+      function renderHeader() {
+        const navConfig = document.getElementById('nav-config');
+        const navSim = document.getElementById('nav-sim');
+        const primaryBtn = document.getElementById('header-primary-btn');
+
+        const isConfig = state.mode === 'config';
+        navConfig.className = `whitespace-nowrap shrink-0 pb-0.5 border-b-2 transition-colors ${
+          isConfig ? 'border-blue-600 text-slate-900 font-semibold' : 'border-transparent hover:text-slate-900'
+        }`;
+        navSim.className = `whitespace-nowrap shrink-0 pb-0.5 border-b-2 transition-colors ${
+          !isConfig ? 'border-blue-600 text-slate-900 font-semibold' : 'border-transparent hover:text-slate-900'
+        }`;
+
+        if (isConfig) {
+          primaryBtn.textContent = 'Starta simulering';
+          primaryBtn.className =
+            'px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
+        } else {
+          primaryBtn.textContent = 'Ändra topologi';
+          primaryBtn.className =
+            'px-4 py-2 text-sm font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
+        }
+      }
+
+      function renderToolbar() {
+        const toolbar = document.getElementById('stage-toolbar');
+        const banner = document.getElementById('realtime-banner');
+        const repairBtn = document.getElementById('btn-repair-all');
+        const hintText = document.getElementById('stage-hint-text');
+
+        if (state.mode === 'config') {
+          banner.classList.add('hidden');
+          hintText.textContent = 'Klicka mellan två switchar för att växla 0, 1 eller 2 kablar';
+
+          toolbar.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold text-slate-600 whitespace-nowrap">Antal switchar:</span>
+                  <div class="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200">
+                    ${[2, 3, 4]
+                      .map(
+                        (n) => `
+                          <button type="button" data-action="set-count" data-count="${n}"
+                            class="px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                              state.switchCount === n
+                                ? 'bg-white text-slate-900 shadow-sm'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }">
+                            ${n} st
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                </div>
+
+                <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" data-action="preset" data-preset="triangle"
+                    class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0">
+                    Klassisk Triangel
+                  </button>
+                  <button type="button" data-action="preset" data-preset="fullmesh"
+                    class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0">
+                    Full Mesh
+                  </button>
+                  <button type="button" data-action="preset" data-preset="random"
+                    class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0">
+                    Slumpa kablage
+                  </button>
+                </div>
+              </div>
+
+              <button type="button" data-action="random-mac"
+                class="px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap shrink-0">
+                Slumpa nya MAC-adresser
+              </button>
+            </div>
+            ${
+              state.configWarning
+                ? `<div class="mt-3 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-800">${state.configWarning}</div>`
+                : ''
+            }
+          `;
+        } else {
+          const currentStep = state.steps[state.currentStepIndex];
+          const isFirst = state.currentStepIndex === 0;
+          const isLast = state.currentStepIndex === state.steps.length - 1;
+          const isPlaying = state.autoPlayTimer !== null;
+
+          if (currentStep && currentStep.isRealtime) {
+            banner.classList.remove('hidden');
+            if (state.cutLinkIds.size > 0) {
+              repairBtn.classList.remove('hidden');
+            } else {
+              repairBtn.classList.add('hidden');
+            }
+            hintText.textContent = 'Klicka på en kabel för att klippa eller laga den';
+          } else {
+            banner.classList.add('hidden');
+            hintText.textContent = 'Följ stegen nedan eller tryck på Spela upp automatiskt';
+          }
+
+          toolbar.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-action="prev-step" ${isFirst ? 'disabled' : ''}
+                  class="px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                    isFirst
+                      ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                      : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                  }">
+                  &larr; Föregående steg
+                </button>
+
+                <button type="button" data-action="next-step" ${isLast ? 'disabled' : ''}
+                  class="px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    isLast
+                      ? 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                  }">
+                  Nästa steg &rarr;
+                </button>
+
+                <button type="button" data-action="toggle-auto"
+                  class="px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                    isPlaying
+                      ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                      : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+                  }">
+                  ${isPlaying ? 'Pausa uppspelning' : 'Spela upp automatiskt (Långsamt)'}
+                </button>
+              </div>
+
+              <button type="button" data-action="reset-sim"
+                class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
+                Återställ
+              </button>
+            </div>
+          `;
+        }
+      }
+
+      function renderTopologySVG() {
+        const layerGuides = document.getElementById('layer-guides');
+        const layerLinks = document.getElementById('layer-links');
+        const layerPorts = document.getElementById('layer-ports');
+        const layerCut = document.getElementById('layer-cut-icons');
+
+        layerGuides.innerHTML = '';
+        layerLinks.innerHTML = '';
+        layerPorts.innerHTML = '';
+        layerCut.innerHTML = '';
+
+        const currentStep = state.mode === 'config' ? null : state.steps[state.currentStepIndex];
+
+        // 1. In Config Mode: draw clickable pair guides for ALL pairs with 0 cables
+        if (state.mode === 'config') {
+          const pairs = getAllPairs(state.switchCount);
+          pairs.forEach((pair) => {
+            const count = state.pairCables[pair.key] || 0;
+            if (count > 0) return;
+
+            const p1 = getSwitchPos(pair.a);
+            const p2 = getSwitchPos(pair.b);
+            let midFrac = 0.5;
+            if (state.switchCount === 4) {
+              if (pair.key === 'SW1-SW4') midFrac = 0.37;
+              if (pair.key === 'SW2-SW3') midFrac = 0.63;
+            }
+            const mx = p1.x + (p2.x - p1.x) * midFrac;
+            const my = p1.y + (p2.y - p1.y) * midFrac;
+
+            const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            g.setAttribute('class', 'link-hit');
+            g.setAttribute('data-pair-key', pair.key);
+            g.innerHTML = `
+              <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="transparent" stroke-width="22" />
+              <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="5 6" />
+              <g class="link-mid-badge">
+                <rect x="${mx - 44}" y="${my - 12}" width="88" height="24" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+                <text x="${mx}" y="${my + 4}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#64748b">+ Lägg till kabel</text>
+              </g>
+            `;
+            g.addEventListener('click', () => cyclePairCables(pair.key));
+            layerGuides.appendChild(g);
+          });
+        }
+
+        // 2. Render each configured cable
+        state.links.forEach((link) => {
+          const geom = computeLinkGeometry(link);
+          const isCut = state.cutLinkIds.has(link.id);
+          const isHighlighted =
+            currentStep && currentStep.highlightLinks && currentStep.highlightLinks.includes(link.id);
+
+          let strokeColor = '#475569';
+          let strokeWidth = 3;
+          let strokeDash = '';
+          let extraClass = '';
+
+          const pA = currentStep ? currentStep.ports[`${link.id}:A`] : null;
+          const pB = currentStep ? currentStep.ports[`${link.id}:B`] : null;
+
+          if (state.mode === 'config') {
+            strokeColor = '#334155';
+            strokeWidth = 3;
+          } else if (isCut) {
+            strokeColor = '#dc2626';
+            strokeWidth = 2.5;
+            strokeDash = '6 6';
+          } else if (pA && pB) {
+            if (pA.state === 'BLK' || pB.state === 'BLK') {
+              strokeColor = '#ea580c';
+              strokeWidth = 2.5;
+              strokeDash = '7 6';
+            } else if (pA.state === 'LSN' || pB.state === 'LSN' || pA.state === 'LRN' || pB.state === 'LRN') {
+              strokeColor = '#d97706';
+              strokeWidth = 3.5;
+              strokeDash = '8 6';
+              extraClass = 'animate-dash-amber';
+            } else if (pA.state === 'FWD' && pB.state === 'FWD') {
+              strokeColor = '#059669';
+              strokeWidth = 4;
+            } else if (pA.state === 'FWD' || pB.state === 'FWD') {
+              strokeColor = '#059669';
+              strokeWidth = 3;
+            } else if (currentStep && currentStep.showBpduFlow) {
+              strokeColor = '#2563eb';
+              strokeWidth = 2.5;
+              strokeDash = '6 6';
+              extraClass = 'animate-dash-bpdu';
+            } else {
+              strokeColor = '#94a3b8';
+              strokeWidth = 2.5;
+            }
+          }
+
+          const clickable =
+            state.mode === 'config' || (currentStep && currentStep.isRealtime);
+
+          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          if (clickable) g.setAttribute('class', 'link-hit');
+
+          const glowColor = isCut ? '#ef4444' : isHighlighted ? '#2563eb' : '#3b82f6';
+          const baseGlowOpacity = isHighlighted ? '0.24' : '0';
+
+          let midBadgeHtml = '';
+          if (state.mode === 'config') {
+            const label = link.totalInPair === 2 ? `Cost 4 · #${link.cableIndex + 1}` : 'Cost 4';
+            const bw = link.totalInPair === 2 ? 78 : 54;
+            midBadgeHtml = `
+              <g class="link-mid-badge">
+                <rect x="${geom.midPt.x - bw / 2}" y="${geom.midPt.y - 11}" width="${bw}" height="22" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+                <text x="${geom.midPt.x}" y="${geom.midPt.y + 3.5}" text-anchor="middle" font-size="10" font-weight="600" font-family="'JetBrains Mono', monospace" fill="#334155">${label}</text>
+              </g>
+            `;
+          } else if (!isCut) {
+            const showCutHint = currentStep && currentStep.isRealtime;
+            const bw = 54;
+            midBadgeHtml = `
+              <g class="link-mid-badge">
+                <rect x="${geom.midPt.x - bw / 2}" y="${geom.midPt.y - 10}" width="${bw}" height="20" rx="5" fill="#ffffff" stroke="${showCutHint ? '#cbd5e1' : '#e2e8f0'}" stroke-width="1" />
+                <text x="${geom.midPt.x}" y="${geom.midPt.y + 3.5}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="'JetBrains Mono', monospace" fill="#475569">Cost ${link.cost}</text>
+              </g>
+            `;
+          }
+
+          g.innerHTML = `
+            <path d="${geom.pathD}" fill="none" stroke="transparent" stroke-width="24" />
+            <path class="link-hover-glow" d="${geom.pathD}" fill="none" stroke="${glowColor}" stroke-width="12" stroke-linecap="round" opacity="${baseGlowOpacity}" />
+            <path d="${geom.pathD}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linecap="round" ${strokeDash ? `stroke-dasharray="${strokeDash}"` : ''} class="${extraClass}" />
+            ${midBadgeHtml}
+          `;
+
+          if (state.mode === 'config') {
+            g.addEventListener('click', () => cyclePairCables(link.pairKey));
+          } else if (currentStep && currentStep.isRealtime) {
+            g.addEventListener('click', () => handleLinkClickInSimulation(link.id));
+          }
+
+          layerLinks.appendChild(g);
+
+          // 3. Draw Cut Icon (Red Lightning / X) in center of broken cable
+          if (isCut) {
+            const cutG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            cutG.setAttribute('class', clickable ? 'link-hit' : '');
+            cutG.innerHTML = `
+              <g class="link-mid-badge" filter="url(#soft-shadow)">
+                <circle cx="${geom.midPt.x}" cy="${geom.midPt.y}" r="15" fill="#fef2f2" stroke="#dc2626" stroke-width="2" />
+                <path d="M ${geom.midPt.x + 1} ${geom.midPt.y - 8} L ${geom.midPt.x - 6} ${geom.midPt.y + 1} L ${geom.midPt.x} ${geom.midPt.y + 1} L ${geom.midPt.x - 2} ${geom.midPt.y + 8} L ${geom.midPt.x + 6} ${geom.midPt.y - 1} L ${geom.midPt.x} ${geom.midPt.y - 1} Z" fill="#dc2626" />
+              </g>
+            `;
+            if (clickable) {
+              cutG.addEventListener('click', () => handleLinkClickInSimulation(link.id));
+            }
+            layerCut.appendChild(cutG);
+          }
+
+          // 4. Render Port Badges at both ends (A and B)
+          renderPortBadge(layerPorts, geom.portPosA, link.portNameA, pA, isCut);
+          renderPortBadge(layerPorts, geom.portPosB, link.portNameB, pB, isCut);
+        });
+      }
+
+      function renderPortBadge(parent, pos, portName, portInfo, isCut) {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+
+        let roleTag = '';
+        let bg = '#ffffff';
+        let border = '#cbd5e1';
+        let textCol = '#334155';
+        let badgeBg = '';
+        let badgeText = '#ffffff';
+
+        if (isCut || (portInfo && portInfo.state === 'DOWN')) {
+          roleTag = '✕';
+          bg = '#fef2f2';
+          border = '#fca5a5';
+          textCol = '#991b1b';
+          badgeBg = '#dc2626';
+        } else if (portInfo && portInfo.state === 'LSN') {
+          roleTag = 'LSN';
+          bg = '#fffbeb';
+          border = '#f59e0b';
+          textCol = '#92400e';
+          badgeBg = '#d97706';
+        } else if (portInfo && portInfo.state === 'LRN') {
+          roleTag = 'LRN';
+          bg = '#fffbeb';
+          border = '#f59e0b';
+          textCol = '#92400e';
+          badgeBg = '#d97706';
+        } else if (portInfo && portInfo.role === 'BLK') {
+          roleTag = '✕ BLK';
+          bg = '#fff7ed';
+          border = '#ea580c';
+          textCol = '#9a3412';
+          badgeBg = '#dc2626';
+        } else if (portInfo && (portInfo.role === 'RP' || portInfo.role === 'DP')) {
+          roleTag = portInfo.role;
+          bg = '#ecfdf5';
+          border = '#10b981';
+          textCol = '#065f46';
+          badgeBg = '#059669';
+        }
+
+        if (!roleTag) {
+          // Config mode or undecided port: crisp port name box
+          const w = 44;
+          const h = 20;
+          g.innerHTML = `
+            <rect x="${pos.x - w / 2}" y="${pos.y - h / 2}" width="${w}" height="${h}" rx="5" fill="${bg}" stroke="${border}" stroke-width="1.2" filter="url(#soft-shadow)" />
+            <text x="${pos.x}" y="${pos.y + 3.5}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="'JetBrains Mono', monospace" fill="${textCol}">${portName}</text>
+          `;
+        } else {
+          // Two-segment crisp badge: Port name + Role/State tag
+          const tagW = roleTag.length > 3 ? 38 : roleTag.length === 3 ? 30 : 24;
+          const portW = 38;
+          const totalW = portW + tagW + 6;
+          const h = 22;
+          const left = pos.x - totalW / 2;
+          const top = pos.y - h / 2;
+
+          g.innerHTML = `
+            <rect x="${left}" y="${top}" width="${totalW}" height="${h}" rx="5" fill="${bg}" stroke="${border}" stroke-width="1.3" filter="url(#soft-shadow)" />
+            <text x="${left + portW / 2 + 2}" y="${pos.y + 3.5}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="'JetBrains Mono', monospace" fill="${textCol}">${portName}</text>
+            <rect x="${left + portW + 3}" y="${top + 2.5}" width="${tagW}" height="${h - 5}" rx="3.5" fill="${badgeBg}" />
+            <text x="${left + portW + 3 + tagW / 2}" y="${pos.y + 3.2}" text-anchor="middle" font-size="9" font-weight="700" font-family="'JetBrains Mono', monospace" fill="${badgeText}">${roleTag}</text>
+          `;
+        }
+
+        parent.appendChild(g);
+      }
+
+      function renderSwitchCards() {
+        const layer = document.getElementById('switch-layer');
+        layer.innerHTML = '';
+
+        const activeSwitches = getActiveSwitches();
+        const currentStep = state.mode === 'config' ? null : state.steps[state.currentStepIndex];
+
+        activeSwitches.forEach((sw) => {
+          const pos = getSwitchPos(sw.id);
+          const leftPct = (pos.x / SVG_W) * 100;
+          const topPct = (pos.y / SVG_H) * 100;
+
+          const isRoot =
+            currentStep && currentStep.rootBridgeIds && currentStep.rootBridgeIds.includes(sw.id);
+          const isHighlighted =
+            currentStep && currentStep.highlightSwitches && currentStep.highlightSwitches.includes(sw.id);
+          const swRes = currentStep && currentStep.switchResults ? currentStep.switchResults[sw.id] : null;
+
+          const card = document.createElement('div');
+          card.style.left = `${leftPct}%`;
+          card.style.top = `${topPct}%`;
+          card.style.transform = 'translate(-50%, -50%)';
+          card.style.width = '20%';
+          card.style.minWidth = '136px';
+          card.style.maxWidth = '170px';
+
+          let borderStyle = 'border-slate-300 bg-white';
+          if (isRoot) {
+            borderStyle = 'border-amber-400 bg-amber-50/95 ring-2 ring-amber-400/50';
+          } else if (isHighlighted) {
+            borderStyle = 'border-blue-500 bg-white switch-focus-ring';
+          }
+
+          card.className = `switch-card pointer-events-auto absolute rounded-xl border-2 px-2.5 py-2 shadow-sm ${borderStyle}`;
+
+          const prioControl =
+            state.mode === 'config'
+              ? `<select data-switch-prio="${sw.id}" aria-label="Bridge Priority för ${sw.id}"
+                   class="w-full mt-1 px-1.5 py-1 text-[11px] font-mono-tabular font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+                   ${PRIORITIES.map(
+                     (p) =>
+                       `<option value="${p}" ${sw.priority === p ? 'selected' : ''}>Prio: ${p}${
+                         p === 32768 ? ' (Std)' : ''
+                       }</option>`
+                   ).join('')}
+                 </select>`
+              : `<div class="mt-1 flex items-center justify-between text-[10.5px] font-mono-tabular text-slate-600 bg-white/80 border border-slate-200/80 rounded px-1.5 py-0.5">
+                   <span>Prio: <strong class="text-slate-900">${sw.priority}</strong></span>
+                   ${
+                     currentStep && currentStep.showRpc && swRes
+                       ? `<span class="${swRes.isRoot ? 'text-amber-800 font-bold' : 'text-slate-700 font-semibold'}">Cost: ${
+                           swRes.rootPathCost === Infinity ? '∞' : swRes.rootPathCost
+                         }</span>`
+                       : ''
+                   }
+                 </div>`;
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-1">
+              <div class="flex items-center gap-1.5">
+                <svg class="w-4 h-4 ${isRoot ? 'text-amber-700' : 'text-slate-700'} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="5" width="20" height="14" rx="2" />
+                  <path d="M6 10h6M10 8l2 2-2 2M18 14h-6M14 12l-2 2 2 2" />
+                </svg>
+                <span class="text-xs font-bold tracking-tight text-slate-900 font-mono-tabular">${sw.id}</span>
+              </div>
+              ${
+                isRoot
+                  ? `<div class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800">
+                       <svg class="w-3.5 h-3.5 text-amber-500" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                         <path d="M3 18h18v2H3v-2zm0-2l2-10 5 5 2-7 2 7 5-5 2 10H3z" />
+                       </svg>
+                       <span>ROOT</span>
+                     </div>`
+                  : `<span class="text-[10px] font-medium text-slate-400">Switch</span>`
+              }
+            </div>
+            <div class="mt-0.5 text-[10px] font-mono-tabular text-slate-600 truncate" title="MAC-adress: ${sw.mac}">
+              ${sw.mac}
+            </div>
+            ${prioControl}
+          `;
+
+          layer.appendChild(card);
+        });
+      }
+
+      function renderTeacherAndSecondaryPanel() {
+        const subtitle = document.getElementById('teacher-subtitle');
+        const counter = document.getElementById('step-counter');
+        const progWrap = document.getElementById('step-progress-wrap');
+        const progBar = document.getElementById('step-progress-bar');
+        const content = document.getElementById('teacher-content');
+        const secTitle = document.getElementById('secondary-panel-title');
+        const secMeta = document.getElementById('secondary-panel-meta');
+        const secBody = document.getElementById('secondary-panel-body');
+
+        if (state.mode === 'config') {
+          subtitle.textContent = 'Konfigurationsläge · Bygg din topologi';
+          counter.textContent = 'Förberedelse';
+          progWrap.classList.add('hidden');
+
+          content.innerHTML = `
+            <p>Välkommen! Innan vi simulerar <strong>Spanning Tree Protocol (IEEE 802.1D)</strong> kan du anpassa nätverket till vänster:</p>
+            <ul class="space-y-1.5 text-xs text-slate-700 list-disc list-inside">
+              <li>Välj <strong>2, 3 eller 4 switchar</strong> och testa förval som <em>Klassisk Triangel</em> eller <em>Full Mesh</em>.</li>
+              <li>Ändra <strong>Bridge Priority</strong> direkt i rullgardinsmenyn på varje switch, eller slumpa nya MAC-adresser.</li>
+              <li>Klicka mellan två switchar (eller i listan nedan) för att lägga till <strong>1 eller 2 redundanta kablar</strong> och testa STP:s tie-breakers.</li>
+            </ul>
+            <div class="pt-1">
+              <button type="button" data-action="start-sim" class="w-full px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">
+                Starta steg-för-steg-simulering &rarr;
+              </button>
+            </div>
+          `;
+
+          // Secondary Panel: Cable matrix
+          const pairs = getAllPairs(state.switchCount);
+          secTitle.textContent = 'Kablage per switchpar';
+          secMeta.textContent = `${state.links.length} ${state.links.length === 1 ? 'kabel' : 'kablar'}`;
+
+          secBody.innerHTML = `
+            <div class="divide-y divide-slate-100">
+              ${pairs
+                .map((p) => {
+                  const count = state.pairCables[p.key] || 0;
+                  return `
+                    <div class="py-2 flex items-center justify-between gap-2">
+                      <span class="text-xs font-mono-tabular font-semibold text-slate-800">${p.a} &harr; ${p.b}</span>
+                      <div class="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200">
+                        ${[
+                          { v: 0, label: 'Ingen' },
+                          { v: 1, label: '1 kabel' },
+                          { v: 2, label: '2 kablar' },
+                        ]
+                          .map(
+                            (opt) => `
+                              <button type="button" data-action="set-pair" data-pair="${p.key}" data-val="${opt.v}"
+                                class="px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
+                                  count === opt.v
+                                    ? 'bg-white text-slate-900 font-semibold shadow-sm'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }">
+                                ${opt.label}
+                              </button>
+                            `
+                          )
+                          .join('')}
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          `;
+        } else {
+          const currentStep = state.steps[state.currentStepIndex];
+          subtitle.textContent = state.isReconvergence
+            ? 'Omräkning (Re-convergence)'
+            : 'Stegvis STP-konvergens';
+          counter.textContent = `Steg ${state.currentStepIndex + 1} / ${state.steps.length}`;
+          progWrap.classList.remove('hidden');
+          const pct =
+            state.steps.length > 1
+              ? ((state.currentStepIndex + 1) / state.steps.length) * 100
+              : 100;
+          progBar.style.width = `${pct}%`;
+
+          content.innerHTML = `
+            <h2 class="text-sm font-bold text-slate-900">${currentStep.title}</h2>
+            ${currentStep.html}
+          `;
+
+          // Secondary Panel: Live show spanning-tree port table
+          secTitle.textContent = 'Portstatus (Spanning Tree)';
+          secMeta.textContent = currentStep.isRealtime ? 'Konvergerad' : 'Under beräkning';
+
+          const activeSwitches = getActiveSwitches();
+          const rows = [];
+          activeSwitches.forEach((sw) => {
+            const swPorts = Object.values(currentStep.ports)
+              .filter((p) => p.switchId === sw.id)
+              .sort((a, b) => a.portNum - b.portNum);
+
+            if (swPorts.length === 0) {
+              rows.push(`
+                <tr class="text-slate-400">
+                  <td class="px-2.5 py-1.5 font-mono-tabular font-semibold text-slate-700">${sw.id}</td>
+                  <td class="px-2.5 py-1.5 font-mono-tabular" colspan="4">Inga anslutna portar</td>
+                </tr>
+              `);
+            } else {
+              swPorts.forEach((p, idx) => {
+                let stateLabel = 'Väntar';
+                let stateClass = 'text-slate-500';
+                if (p.state === 'FWD') {
+                  stateLabel = 'Forwarding';
+                  stateClass = 'text-emerald-700 font-semibold';
+                } else if (p.state === 'LSN') {
+                  stateLabel = 'Listening';
+                  stateClass = 'text-amber-700 font-semibold';
+                } else if (p.state === 'LRN') {
+                  stateLabel = 'Learning';
+                  stateClass = 'text-amber-700 font-semibold';
+                } else if (p.state === 'BLK') {
+                  stateLabel = 'Blocking';
+                  stateClass = 'text-red-700 font-semibold';
+                } else if (p.state === 'DOWN') {
+                  stateLabel = 'Avklippt';
+                  stateClass = 'text-red-600 font-semibold';
+                }
+
+                const roleLabel =
+                  p.role === 'NONE' || p.role === 'INIT'
+                    ? '–'
+                    : p.role === 'DOWN'
+                    ? 'DOWN'
+                    : p.role;
+
+                rows.push(`
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-2.5 py-1.5 font-mono-tabular font-semibold text-slate-900">${idx === 0 ? sw.id : ''}</td>
+                    <td class="px-2.5 py-1.5 font-mono-tabular text-slate-700">${p.portName}</td>
+                    <td class="px-2.5 py-1.5 font-mono-tabular font-semibold text-slate-800">${roleLabel}</td>
+                    <td class="px-2.5 py-1.5 ${stateClass}">${stateLabel}</td>
+                    <td class="px-2.5 py-1.5 font-mono-tabular text-slate-600 text-right">${p.state === 'DOWN' ? '–' : GIGABIT_COST}</td>
+                  </tr>
+                `);
+              });
+            }
+          });
+
+          secBody.innerHTML = `
+            <div class="overflow-x-auto border border-slate-200 rounded-lg max-h-64 overflow-y-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 sticky top-0">
+                  <tr>
+                    <th class="px-2.5 py-1.5 font-semibold">Switch</th>
+                    <th class="px-2.5 py-1.5 font-semibold">Port</th>
+                    <th class="px-2.5 py-1.5 font-semibold">Roll</th>
+                    <th class="px-2.5 py-1.5 font-semibold">Tillstånd</th>
+                    <th class="px-2.5 py-1.5 font-semibold text-right">Cost</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${rows.join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }
+      }
+
+      function render() {
+        renderHeader();
+        renderToolbar();
+        renderTopologySVG();
+        renderSwitchCards();
+        renderTeacherAndSecondaryPanel();
+
+        // Manage live traffic dots in Stable Realtime Mode
+        const currentStep = state.mode === 'config' ? null : state.steps[state.currentStepIndex];
+        if (currentStep && currentStep.isRealtime) {
+          startTrafficAnimation(currentStep);
+        } else {
+          stopTrafficAnimation();
+        }
+      }
+
+      // =========================================================================
+      // GLOBAL EVENT WIRING
+      // =========================================================================
+      document.getElementById('header-primary-btn').addEventListener('click', () => {
+        if (state.mode === 'config') {
+          startSimulation();
+        } else {
+          returnToConfig();
+        }
+      });
+
+      document.getElementById('nav-config').addEventListener('click', () => {
+        returnToConfig();
+      });
+
+      document.getElementById('nav-sim').addEventListener('click', () => {
+        if (state.mode === 'config') {
+          startSimulation();
+        }
+      });
+
+      document.getElementById('nav-rules').addEventListener('click', () => {
+        const rulesEl = document.getElementById('rules-panel');
+        rulesEl.open = true;
+        rulesEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+      document.getElementById('btn-repair-all').addEventListener('click', () => {
+        repairAllCables();
+      });
+
+      // Delegated clicks for dynamically rendered toolbar & sidebar controls
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        if (action === 'set-count') {
+          setSwitchCount(parseInt(btn.getAttribute('data-count'), 10));
+        } else if (action === 'preset') {
+          applyPreset(btn.getAttribute('data-preset'));
+        } else if (action === 'random-mac') {
+          randomizeMacs();
+        } else if (action === 'set-pair') {
+          setPairCables(btn.getAttribute('data-pair'), parseInt(btn.getAttribute('data-val'), 10));
+        } else if (action === 'start-sim') {
+          startSimulation();
+        } else if (action === 'next-step') {
+          stepNext();
+        } else if (action === 'prev-step') {
+          stepPrev();
+        } else if (action === 'toggle-auto') {
+          toggleAutoPlay();
+        } else if (action === 'reset-sim') {
+          returnToConfig();
+        }
+      });
+
+      // Delegated change handler for switch Bridge Priority dropdowns
+      document.addEventListener('change', (e) => {
+        const sel = e.target.closest('select[data-switch-prio]');
+        if (!sel) return;
+        updateSwitchPriority(sel.getAttribute('data-switch-prio'), sel.value);
+      });
+
+      // Keyboard navigation support in simulation mode (Left / Right arrows)
+      document.addEventListener('keydown', (e) => {
+        if (state.mode === 'config') return;
+        if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+        if (e.key === 'ArrowRight') {
+          stepNext();
+        } else if (e.key === 'ArrowLeft') {
+          stepPrev();
+        }
+      });
+
+      // Initial boot
+      rebuildLinksFromConfig();
+      render();
+    })();
+  </script>
+</body>
+</html>
