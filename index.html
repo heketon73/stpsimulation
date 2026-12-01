@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="sv">
 <head>
-  <meta charset="UTF-8" />
+<meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>STP-Simulator – Interaktiv IEEE 802.1D Spanning Tree</title>
   <meta name="description" content="Interaktiv och pedagogisk nätverkssimulator på svenska för Spanning Tree Protocol (STP / IEEE 802.1D) med steg-för-steg-konvergens, tie-breakers och simulering av länkbrott." />
@@ -97,7 +97,7 @@
       }
     }
   </style>
-</head>
+<script src="/_aistudio-iframe.js?v=29045eb3"></script></head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
   <!-- Top Bar (Strict 3-Zone Contract) -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
@@ -117,6 +117,9 @@
         </button>
         <button id="nav-rules" type="button" class="whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-transparent hover:text-slate-900 transition-colors">
           STP-Regler (802.1D)
+        </button>
+        <button id="nav-download" type="button" data-action="download-html" class="whitespace-nowrap shrink-0 pb-0.5 border-b-2 border-transparent text-blue-700 hover:text-blue-900 transition-colors">
+          Ladda ner index.html
         </button>
       </nav>
 
@@ -142,17 +145,27 @@
 
         <!-- Realtime Mode Action Banner (Visible in Stable Realtime Mode) -->
         <div id="realtime-banner" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3 min-w-0">
             <svg class="w-5 h-5 text-emerald-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
             </svg>
             <p class="text-sm font-medium text-emerald-950">
-              <strong class="font-semibold">Stabilt Realtidsläge:</strong> Klicka på valfri aktiv kabel i topologin för att simulera ett kabelbrott! Klicka på en avklippt kabel för att laga den igen.
+              <strong class="font-semibold">Stabilt Realtidsläge:</strong> Klicka på en kabel för att klippa/laga den, ändra <strong class="font-semibold">Bridge Priority</strong> direkt på en switch, eller koppla in en ny switch!
             </p>
           </div>
-          <button id="btn-repair-all" type="button" class="hidden px-3 py-1.5 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0">
-            Laga alla kablar
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="btn-open-add-switch" type="button" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0">
+              + Koppla in ny switch
+            </button>
+            <button id="btn-repair-all" type="button" class="hidden px-3 py-1.5 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0">
+              Laga alla kablar
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Panel: Plug In Additional Switch into Converged Topology -->
+        <div id="add-switch-panel" class="hidden bg-white border border-blue-200 rounded-xl p-4 space-y-3">
+          <!-- Populated dynamically by JS -->
         </div>
 
         <!-- Interactive SVG Topology Canvas -->
@@ -222,6 +235,28 @@
               <span>Avklippt kabel</span>
             </span>
           </div>
+        </div>
+
+        <!-- Live CLI Terminal Window (show spanning-tree per switch) -->
+        <div id="cli-terminal-panel" class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden text-slate-100">
+          <div class="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" y1="19" x2="20" y2="19" />
+              </svg>
+              <span class="text-xs font-semibold text-slate-200 whitespace-nowrap">Switch-terminal</span>
+              <span aria-hidden="true" class="text-slate-600">·</span>
+              <span class="text-xs font-mono-tabular text-slate-400 whitespace-nowrap">show spanning-tree</span>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] text-slate-400 hidden sm:inline">Klicka på en switch i topologin eller välj:</span>
+              <div id="cli-switch-tabs" class="inline-flex items-center gap-1 p-0.5 bg-slate-950 rounded-lg border border-slate-800">
+                <!-- Populated dynamically by JS -->
+              </div>
+            </div>
+          </div>
+          <pre id="cli-terminal-output" class="p-4 text-[11.5px] sm:text-xs leading-relaxed font-mono-tabular text-slate-200 overflow-x-auto whitespace-pre"></pre>
         </div>
       </section>
 
@@ -305,6 +340,22 @@
     </div>
   </main>
 
+  <!-- Minimal Footer with Direct Standalone HTML Export -->
+  <footer class="border-t border-slate-200 bg-white mt-auto">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+      <span>STP-Simulator (IEEE 802.1D) · Enkel fristående HTML-fil för GitHub Pages</span>
+      <button type="button" data-action="download-html"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors whitespace-nowrap shrink-0">
+        <svg class="w-3.5 h-3.5 text-slate-700 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        <span>Ladda ner index.html</span>
+      </button>
+    </div>
+  </footer>
+
   <script>
     (function () {
       'use strict';
@@ -338,6 +389,13 @@
           SW3: { x: 185, y: 418 },
           SW4: { x: 635, y: 418 },
         },
+        5: {
+          SW1: { x: 138, y: 204 },
+          SW2: { x: 682, y: 204 },
+          SW3: { x: 235, y: 446 },
+          SW4: { x: 585, y: 446 },
+          SW5: { x: 410, y: 84 },
+        },
       };
 
       const SWITCH_BOX_HALF_W = 86;
@@ -348,6 +406,7 @@
         SW2: '00:00:00:00:00:0B',
         SW3: '00:00:00:00:00:0C',
         SW4: '00:00:00:00:00:0D',
+        SW5: '00:00:00:00:00:0E',
       };
 
       // =========================================================================
@@ -361,6 +420,7 @@
           { id: 'SW2', priority: 32768, mac: DEFAULT_MACS.SW2 },
           { id: 'SW3', priority: 32768, mac: DEFAULT_MACS.SW3 },
           { id: 'SW4', priority: 32768, mac: DEFAULT_MACS.SW4 },
+          { id: 'SW5', priority: 32768, mac: DEFAULT_MACS.SW5 },
         ],
         // Pair key 'SW1-SW2' -> 0 | 1 | 2 cables
         pairCables: {
@@ -370,6 +430,10 @@
           'SW1-SW4': 0,
           'SW2-SW4': 0,
           'SW3-SW4': 0,
+          'SW1-SW5': 0,
+          'SW2-SW5': 0,
+          'SW3-SW5': 0,
+          'SW4-SW5': 0,
         },
         // Active links generated from pairCables with assigned port numbers
         links: [],
@@ -380,13 +444,20 @@
         currentStepIndex: 0,
         isReconvergence: false,
         autoPlayTimer: null,
-        // Last stable converged snapshot (used to diff during link failure/repair)
+        // Last stable converged snapshot (used to diff during link failure/repair/priority/hot-plug)
         lastConvergedResult: null,
         // Traffic animation handle
         trafficAnimId: null,
         trafficParticles: [],
         // Validation warning message
         configWarning: '',
+        // Selected switch for CLI terminal window
+        selectedTerminalSwitch: 'SW1',
+        // Hot-plug add-switch drawer state in Realtime mode
+        addSwitchOpen: false,
+        newSwitchPriority: 32768,
+        newSwitchTargets: new Set(),
+        addSwitchError: '',
       };
 
       // =========================================================================
@@ -401,7 +472,7 @@
       }
 
       function getAllPairs(count) {
-        const ids = ['SW1', 'SW2', 'SW3', 'SW4'].slice(0, count);
+        const ids = ['SW1', 'SW2', 'SW3', 'SW4', 'SW5'].slice(0, count);
         const pairs = [];
         for (let i = 0; i < ids.length; i++) {
           for (let j = i + 1; j < ids.length; j++) {
@@ -1432,6 +1503,451 @@
       }
 
       // =========================================================================
+      // BUILD RE-CONVERGENCE TIMELINE ON LIVE PRIORITY CHANGE
+      // =========================================================================
+      function buildPriorityChangeSteps(sw, oldPriority, newPriority) {
+        const prevStp = state.lastConvergedResult;
+        const activeSwitches = getActiveSwitches();
+        const nextStp = computeSTP(activeSwitches, state.links, state.cutLinkIds);
+
+        const openingPortKeys = [];
+        const closingPortKeys = [];
+        const roleChangedKeys = [];
+        Object.keys(nextStp.ports).forEach((key) => {
+          const prevP = prevStp.ports[key];
+          const nextP = nextStp.ports[key];
+          if (!prevP) return;
+          if (nextP.state === 'FWD' && prevP.state !== 'FWD') {
+            openingPortKeys.push(key);
+          }
+          if (nextP.state === 'BLK' && prevP.state !== 'BLK') {
+            closingPortKeys.push(key);
+          }
+          if (nextP.role !== prevP.role) {
+            roleChangedKeys.push(key);
+          }
+        });
+
+        const rootChanged =
+          prevStp.rootBridgeIds.join(',') !== nextStp.rootBridgeIds.join(',');
+
+        const steps = [];
+
+        // No topology change at all (e.g., current Root Bridge lowered its priority even further)
+        if (!rootChanged && openingPortKeys.length === 0 && closingPortKeys.length === 0 && roleChangedKeys.length === 0) {
+          steps.push({
+            phase: 'Prioritet uppdaterad – Ingen omkonvergering',
+            title: `Bridge Priority ändrad på ${sw.id} (${oldPriority} → ${newPriority})`,
+            html: `
+              <p>Du ändrade <strong>${sw.id}:s</strong> Bridge Priority från <span class="font-mono-tabular font-semibold">${oldPriority}</span> till <span class="font-mono-tabular font-semibold">${newPriority}</span>.</p>
+              <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs leading-relaxed">
+                <strong>Resultat:</strong> ${sw.id} har nu uppdaterat sitt Bridge ID (syns i <span class="font-mono-tabular">show spanning-tree</span>), men eftersom varken Root Bridge eller någon portroll påverkades fortsätter trafiken helt utan avbrott!
+              </div>
+            `,
+            ports: clonePorts(nextStp.ports),
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: [sw.id],
+            highlightLinks: [],
+            showBpduFlow: false,
+            isRealtime: true,
+          });
+          state.lastConvergedResult = nextStp;
+          return steps;
+        }
+
+        const openingDesc = openingPortKeys
+          .map((k) => `${nextStp.ports[k].switchId} ${nextStp.ports[k].portName} (blir ${nextStp.ports[k].role})`)
+          .join(', ');
+        const closingDesc = closingPortKeys
+          .map((k) => `${nextStp.ports[k].switchId} ${nextStp.ports[k].portName}`)
+          .join(', ');
+
+        const allSorted = [...activeSwitches].sort(compareBridgeId);
+        const bidTableHtml = rootChanged
+          ? `
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th class="px-2.5 py-1.5 font-semibold">Switch</th>
+                    <th class="px-2.5 py-1.5 font-semibold">Ny Priority</th>
+                    <th class="px-2.5 py-1.5 font-semibold">MAC-adress</th>
+                    <th class="px-2.5 py-1.5 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${allSorted
+                    .map((s) => {
+                      const isRoot = nextStp.rootBridgeIds.includes(s.id);
+                      return `
+                        <tr class="${isRoot ? 'bg-amber-50/70 font-semibold text-slate-900' : 'text-slate-600'}">
+                          <td class="px-2.5 py-1.5 font-mono-tabular">${s.id}</td>
+                          <td class="px-2.5 py-1.5 font-mono-tabular">${s.priority}</td>
+                          <td class="px-2.5 py-1.5 font-mono-tabular">${s.mac}</td>
+                          <td class="px-2.5 py-1.5">${isRoot ? 'Ny Root Bridge' : 'Icke-root'}</td>
+                        </tr>
+                      `;
+                    })
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          `
+          : '';
+
+        // Step 1: Priority change detected & BPDU recalculation
+        const step1Ports = clonePorts(prevStp.ports);
+        closingPortKeys.forEach((k) => {
+          step1Ports[k].role = 'BLK';
+          step1Ports[k].state = 'BLK';
+        });
+
+        steps.push({
+          phase: 'Omräkning 1: Prioritet ändrad',
+          title: rootChanged
+            ? `Prioritet ändrad på ${sw.id} – Ny Root Bridge utsedd!`
+            : `Prioritet ändrad på ${sw.id} – Tie-breaker uppdaterad`,
+          html: `
+            <p><strong>${sw.id}</strong> ändrade Bridge Priority från <span class="font-mono-tabular font-semibold">${oldPriority}</span> till <span class="font-mono-tabular font-semibold">${newPriority}</span> och skickar omedelbart ut nya BPDU:er i nätverket.</p>
+            <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed">
+              ${
+                rootChanged
+                  ? `<strong>Nytt Root Bridge-val:</strong> Root Bridge ändras från <span class="font-mono-tabular font-semibold">${prevStp.rootBridgeIds.join(', ')}</span> till <span class="font-mono-tabular font-semibold">${nextStp.rootBridgeIds.join(', ')}</span>! Alla switchar räknar om sina Root Ports och Designated Ports.`
+                  : `<strong>Root Bridge kvarstår (${nextStp.rootBridgeIds.join(', ')}),</strong> men den ändrade prioriteten på ${sw.id} ändrar utfallet för <strong>Sender Bridge ID / DP-valet</strong> på delade länkar.`
+              }
+            </div>
+            ${bidTableHtml}
+            ${
+              closingPortKeys.length > 0
+                ? `<p class="text-xs text-slate-600">Portar som nu måste blockeras (<span class="font-mono-tabular font-semibold text-red-700">${closingDesc}</span>) går till <strong>Blocking (BLK)</strong> omedelbart för att förhindra loopar.</p>`
+                : ''
+            }
+          `,
+          ports: step1Ports,
+          rootBridgeIds: [...nextStp.rootBridgeIds],
+          showRpc: true,
+          switchResults: nextStp.switchResults,
+          highlightSwitches: rootChanged ? [...nextStp.rootBridgeIds, sw.id] : [sw.id],
+          highlightLinks: [],
+          showBpduFlow: true,
+          isRealtime: false,
+        });
+
+        if (openingPortKeys.length > 0) {
+          const openingLinks = Array.from(
+            new Set(openingPortKeys.map((k) => nextStp.ports[k].linkId))
+          );
+          const openingSwitches = Array.from(
+            new Set(openingPortKeys.map((k) => nextStp.ports[k].switchId))
+          );
+
+          const lsnPorts = clonePorts(nextStp.ports);
+          openingPortKeys.forEach((k) => {
+            lsnPorts[k].state = 'LSN';
+          });
+
+          steps.push({
+            phase: 'Omräkning 2: Listening (15 sek)',
+            title: 'Övergångstillstånd: Listening (15 sekunder)',
+            html: `
+              <p>Tidigare blockerade portar som nu behövs i det nya trädet går in i <strong>Listening (LSN)</strong> under <strong>15 sekunder</strong>.</p>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Portar i Listening:</strong> <span class="font-mono-tabular font-semibold">${openingDesc}</span></div>
+                <div><strong>Vad händer?</strong> Switcharna lyssnar på BPDU:er för att försäkra sig om att ingen loop existerar innan trafik släpps på.</div>
+              </div>
+            `,
+            ports: lsnPorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: openingSwitches,
+            highlightLinks: openingLinks,
+            showBpduFlow: true,
+            isRealtime: false,
+          });
+
+          const lrnPorts = clonePorts(nextStp.ports);
+          openingPortKeys.forEach((k) => {
+            lrnPorts[k].state = 'LRN';
+          });
+
+          steps.push({
+            phase: 'Omräkning 3: Learning (15 sek)',
+            title: 'Övergångstillstånd: Learning (15 sekunder)',
+            html: `
+              <p>Portarna övergår nu till <strong>Learning (LRN)</strong> i ytterligare <strong>15 sekunder</strong>.</p>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Portar i Learning:</strong> <span class="font-mono-tabular font-semibold">${openingDesc}</span></div>
+                <div><strong>Vad händer?</strong> Switcharna bygger upp sina MAC-tabeller utifrån det nya Spanning Tree-trädet men vidarebefordrar ännu ingen datatrafik.</div>
+              </div>
+            `,
+            ports: lrnPorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: openingSwitches,
+            highlightLinks: openingLinks,
+            showBpduFlow: false,
+            isRealtime: false,
+          });
+        }
+
+        const blockedList = Object.values(nextStp.ports)
+          .filter((p) => p.role === 'BLK')
+          .map((p) => `${p.switchId} ${p.portName}`);
+        const activeCount = state.links.filter((l) => {
+          if (state.cutLinkIds.has(l.id)) return false;
+          const pA = nextStp.ports[`${l.id}:A`];
+          const pB = nextStp.ports[`${l.id}:B`];
+          return pA.state === 'FWD' && pB.state === 'FWD';
+        }).length;
+
+        steps.push({
+          phase: 'Stabilt Realtidsläge',
+          title: 'Omkonvergering klar efter prioritetsändring',
+          html: `
+            <p><strong>Nätverket har konvergerat om!</strong> Det nya Spanning Tree-trädet efter prioritetsändringen på <strong>${sw.id}</strong> är nu helt aktivt och loop-fritt.</p>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
+              <div><strong>Root Bridge:</strong> <span class="font-mono-tabular font-semibold text-slate-900">${nextStp.rootBridgeIds.join(', ')}</span></div>
+              <div><strong>Aktiva länkar i Forwarding:</strong> <span class="font-mono-tabular font-semibold text-emerald-700">${activeCount} st</span></div>
+              <div><strong>Blockerade portar (BLK):</strong> <span class="font-mono-tabular font-semibold text-red-700">${blockedList.length > 0 ? blockedList.join(', ') : 'Inga'}</span></div>
+            </div>
+            <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-950 text-xs leading-relaxed">
+              Klicka på valfri switch i topologin för att granska den uppdaterade <span class="font-mono-tabular font-semibold">show spanning-tree</span>-utskriften i terminalfönstret nedan.
+            </div>
+          `,
+          ports: clonePorts(nextStp.ports),
+          rootBridgeIds: [...nextStp.rootBridgeIds],
+          showRpc: true,
+          switchResults: nextStp.switchResults,
+          highlightSwitches: [],
+          highlightLinks: [],
+          showBpduFlow: false,
+          isRealtime: true,
+        });
+
+        state.lastConvergedResult = nextStp;
+        return steps;
+      }
+
+      // =========================================================================
+      // BUILD RE-CONVERGENCE TIMELINE ON HOT-PLUGGING A NEW SWITCH
+      // =========================================================================
+      function buildHotPlugSwitchSteps(prevStp, newSwitch, targetIds) {
+        const activeSwitches = getActiveSwitches();
+        const nextStp = computeSTP(activeSwitches, state.links, state.cutLinkIds);
+
+        const openingPortKeys = [];
+        const closingPortKeys = [];
+        Object.keys(nextStp.ports).forEach((key) => {
+          const prevP = prevStp.ports[key];
+          const nextP = nextStp.ports[key];
+          const prevState = prevP ? prevP.state : 'NEW';
+          if (nextP.state === 'FWD' && prevState !== 'FWD') {
+            openingPortKeys.push(key);
+          }
+          if (nextP.state === 'BLK' && prevState !== 'BLK') {
+            closingPortKeys.push(key);
+          }
+        });
+
+        const becameRoot = nextStp.rootBridgeIds.includes(newSwitch.id);
+        const rootChanged =
+          prevStp.rootBridgeIds.join(',') !== nextStp.rootBridgeIds.join(',');
+
+        const openingDesc = openingPortKeys
+          .map((k) => `${nextStp.ports[k].switchId} ${nextStp.ports[k].portName} (blir ${nextStp.ports[k].role})`)
+          .join(', ');
+        const closingDesc = closingPortKeys
+          .map((k) => `${nextStp.ports[k].switchId} ${nextStp.ports[k].portName}`)
+          .join(', ');
+
+        const newLinkIds = state.links
+          .filter((l) => l.a === newSwitch.id || l.b === newSwitch.id)
+          .map((l) => l.id);
+
+        const steps = [];
+
+        // Step 1: New switch plugged in -> existing ports keep old state (or block if losing), new links start in BLK/INIT exchanging BPDUs
+        const step1Ports = clonePorts(nextStp.ports);
+        Object.keys(step1Ports).forEach((key) => {
+          const prevP = prevStp.ports[key];
+          if (prevP) {
+            step1Ports[key] = { ...prevP };
+            if (closingPortKeys.includes(key)) {
+              step1Ports[key].role = 'BLK';
+              step1Ports[key].state = 'BLK';
+            }
+          } else {
+            step1Ports[key].role = 'INIT';
+            step1Ports[key].state = 'BLK';
+          }
+        });
+
+        const allSorted = [...activeSwitches].sort(compareBridgeId);
+        const bidTable = becameRoot
+          ? `
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th class="px-2.5 py-1.5 font-semibold">Switch</th>
+                    <th class="px-2.5 py-1.5 font-semibold">Priority</th>
+                    <th class="px-2.5 py-1.5 font-semibold">MAC-adress</th>
+                    <th class="px-2.5 py-1.5 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${allSorted
+                    .map((s) => {
+                      const isR = nextStp.rootBridgeIds.includes(s.id);
+                      return `
+                        <tr class="${isR ? 'bg-amber-50/70 font-semibold text-slate-900' : 'text-slate-600'}">
+                          <td class="px-2.5 py-1.5 font-mono-tabular">${s.id}</td>
+                          <td class="px-2.5 py-1.5 font-mono-tabular">${s.priority}</td>
+                          <td class="px-2.5 py-1.5 font-mono-tabular">${s.mac}</td>
+                          <td class="px-2.5 py-1.5">${isR ? 'Ny Root Bridge!' : 'Icke-root'}</td>
+                        </tr>
+                      `;
+                    })
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          `
+          : '';
+
+        steps.push({
+          phase: `Omräkning 1: ${newSwitch.id} inkopplad`,
+          title: becameRoot
+            ? `${newSwitch.id} inkopplad – Kapar rollen som Root Bridge!`
+            : `Ny switch (${newSwitch.id}) inkopplad i topologin`,
+          html: `
+            <p><strong>${newSwitch.id}</strong> (Priority <span class="font-mono-tabular font-semibold">${newSwitch.priority}</span>, MAC <span class="font-mono-tabular">${newSwitch.mac}</span>) kopplades in till <span class="font-mono-tabular font-semibold">${targetIds.join(', ')}</span> och börjar skicka BPDU:er.</p>
+            <div class="p-3 rounded-lg ${becameRoot ? 'bg-amber-50 border-amber-200 text-amber-950' : 'bg-blue-50 border-blue-200 text-blue-950'} border text-xs leading-relaxed">
+              ${
+                becameRoot
+                  ? `<strong>Root Bridge-kapning!</strong> Eftersom ${newSwitch.id} har lägre Bridge ID än den tidigare Root Bridgen (<span class="font-mono-tabular font-semibold">${prevStp.rootBridgeIds.join(', ')}</span>) tvingas hela nätverket räkna om Spanning Tree med <strong>${newSwitch.id}</strong> som ny Root Bridge!`
+                  : `<strong>Befintlig Root Bridge kvarstår (${nextStp.rootBridgeIds.join(', ')}).</strong> ${newSwitch.id} tar emot överlägsna BPDU:er, accepterar nätverkets Root Bridge och räknar ut sin egen Root Port.`
+              }
+            </div>
+            ${bidTable}
+            ${
+              closingPortKeys.length > 0
+                ? `<p class="text-xs text-slate-600">Portar som nu ska blockera (<span class="font-mono-tabular font-semibold text-red-700">${closingDesc}</span>) går direkt till <strong>Blocking (BLK)</strong> för att undvika loopar.</p>`
+                : ''
+            }
+          `,
+          ports: step1Ports,
+          rootBridgeIds: rootChanged ? [...nextStp.rootBridgeIds] : [...prevStp.rootBridgeIds],
+          showRpc: true,
+          switchResults: nextStp.switchResults,
+          highlightSwitches: [newSwitch.id, ...targetIds],
+          highlightLinks: newLinkIds,
+          showBpduFlow: true,
+          isRealtime: false,
+        });
+
+        if (openingPortKeys.length > 0) {
+          const openingLinks = Array.from(
+            new Set(openingPortKeys.map((k) => nextStp.ports[k].linkId))
+          );
+          const openingSwitches = Array.from(
+            new Set(openingPortKeys.map((k) => nextStp.ports[k].switchId))
+          );
+
+          const lsnPorts = clonePorts(nextStp.ports);
+          openingPortKeys.forEach((k) => {
+            lsnPorts[k].state = 'LSN';
+          });
+
+          steps.push({
+            phase: 'Omräkning 2: Listening (15 sek)',
+            title: 'Övergångstillstånd: Listening (15 sekunder)',
+            html: `
+              <p>De nya och omräknade portarna går först in i <strong>Listening (LSN)</strong> under <strong>15 sekunder</strong> (Forward Delay).</p>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Portar i Listening:</strong> <span class="font-mono-tabular font-semibold">${openingDesc}</span></div>
+                <div><strong>Vad händer?</strong> Portarna utbyter BPDU:er och kontrollerar att inkopplingen av ${newSwitch.id} inte skapar någon Layer 2-loop.</div>
+              </div>
+            `,
+            ports: lsnPorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: openingSwitches,
+            highlightLinks: openingLinks,
+            showBpduFlow: true,
+            isRealtime: false,
+          });
+
+          const lrnPorts = clonePorts(nextStp.ports);
+          openingPortKeys.forEach((k) => {
+            lrnPorts[k].state = 'LRN';
+          });
+
+          steps.push({
+            phase: 'Omräkning 3: Learning (15 sek)',
+            title: 'Övergångstillstånd: Learning (15 sekunder)',
+            html: `
+              <p>Portarna går vidare till <strong>Learning (LRN)</strong> i ytterligare <strong>15 sekunder</strong>.</p>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Portar i Learning:</strong> <span class="font-mono-tabular font-semibold">${openingDesc}</span></div>
+                <div><strong>Vad händer?</strong> ${newSwitch.id} och dess grannswitchar lär sig MAC-adresser i sina MAC-tabeller utan att ännu skicka användartrafik.</div>
+              </div>
+            `,
+            ports: lrnPorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: openingSwitches,
+            highlightLinks: openingLinks,
+            showBpduFlow: false,
+            isRealtime: false,
+          });
+        }
+
+        const blockedList = Object.values(nextStp.ports)
+          .filter((p) => p.role === 'BLK')
+          .map((p) => `${p.switchId} ${p.portName}`);
+        const activeCount = state.links.filter((l) => {
+          if (state.cutLinkIds.has(l.id)) return false;
+          const pA = nextStp.ports[`${l.id}:A`];
+          const pB = nextStp.ports[`${l.id}:B`];
+          return pA.state === 'FWD' && pB.state === 'FWD';
+        }).length;
+
+        steps.push({
+          phase: 'Stabilt Realtidsläge',
+          title: `${newSwitch.id} integrerad – Stabilt Realtidsläge`,
+          html: `
+            <p><strong>Nätverket har konvergerat med ${newSwitch.id} inkopplad!</strong> Alla aktiva vägar står nu i <strong>Forwarding</strong> (gröna) och eventuella redundanta länkar är blockerade.</p>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
+              <div><strong>Root Bridge:</strong> <span class="font-mono-tabular font-semibold text-slate-900">${nextStp.rootBridgeIds.join(', ')}</span></div>
+              <div><strong>Aktiva länkar i Forwarding:</strong> <span class="font-mono-tabular font-semibold text-emerald-700">${activeCount} st</span></div>
+              <div><strong>Blockerade portar (BLK):</strong> <span class="font-mono-tabular font-semibold text-red-700">${blockedList.length > 0 ? blockedList.join(', ') : 'Inga'}</span></div>
+            </div>
+            <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-950 text-xs leading-relaxed">
+              Du kan fortsätta testa: klipp/laga kablar, ändra prioritet på valfri switch eller inspektera <span class="font-mono-tabular font-semibold">show spanning-tree</span> i terminalfönstret.
+            </div>
+          `,
+          ports: clonePorts(nextStp.ports),
+          rootBridgeIds: [...nextStp.rootBridgeIds],
+          showRpc: true,
+          switchResults: nextStp.switchResults,
+          highlightSwitches: [],
+          highlightLinks: [],
+          showBpduFlow: false,
+          isRealtime: true,
+        });
+
+        state.lastConvergedResult = nextStp;
+        return steps;
+      }
+
+      // =========================================================================
       // GEOMETRY FOR CABLES & PORT BADGES (ZERO-OVERLAP CURVE MATH)
       // =========================================================================
       function getSwitchPos(id) {
@@ -1496,11 +2012,16 @@
         const portPosA = findExitPoint(p1, true);
         const portPosB = findExitPoint(p2, false);
 
-        // Avoid midpoint collision on 4-switch crossing diagonals (SW1-SW4 vs SW2-SW3)
+        // Avoid midpoint collision on crossing diagonals (4-switch and 5-switch topologies)
         let midT = 0.5;
         if (state.switchCount === 4) {
           if (link.pairKey === 'SW1-SW4') midT = 0.37;
           if (link.pairKey === 'SW2-SW3') midT = 0.63;
+        } else if (state.switchCount === 5) {
+          if (link.pairKey === 'SW1-SW4') midT = 0.36;
+          if (link.pairKey === 'SW2-SW3') midT = 0.64;
+          if (link.pairKey === 'SW3-SW5') midT = 0.42;
+          if (link.pairKey === 'SW4-SW5') midT = 0.58;
         }
         const midPt = evalBezier(midT);
 
@@ -1669,6 +2190,10 @@
         state.mode = 'config';
         state.cutLinkIds.clear();
         state.configWarning = '';
+        state.addSwitchOpen = false;
+        if (parseInt(state.selectedTerminalSwitch.slice(2), 10) > count) {
+          state.selectedTerminalSwitch = 'SW1';
+        }
 
         // Ensure sensible default cables if current count has 0 cables
         const pairs = getAllPairs(count);
@@ -1709,6 +2234,7 @@
         state.mode = 'config';
         state.cutLinkIds.clear();
         state.configWarning = '';
+        state.addSwitchOpen = false;
 
         // Reset all pairs to 0 first
         Object.keys(state.pairCables).forEach((k) => (state.pairCables[k] = 0));
@@ -1729,7 +2255,7 @@
             state.pairCables['SW1-SW2'] = Math.random() < 0.7 ? 2 : 1;
           } else {
             // Ensure connected spanning backbone + random extras & double cables
-            const ids = ['SW1', 'SW2', 'SW3', 'SW4'].slice(0, state.switchCount);
+            const ids = ['SW1', 'SW2', 'SW3', 'SW4', 'SW5'].slice(0, state.switchCount);
             for (let i = 0; i < ids.length; i++) {
               const a = ids[i];
               const b = ids[(i + 1) % ids.length];
@@ -1743,6 +2269,9 @@
               }
             });
           }
+        }
+        if (parseInt(state.selectedTerminalSwitch.slice(2), 10) > state.switchCount) {
+          state.selectedTerminalSwitch = 'SW1';
         }
         rebuildLinksFromConfig();
         render();
@@ -1764,12 +2293,109 @@
       }
 
       function updateSwitchPriority(switchId, priority) {
-        if (state.mode !== 'config') return;
         const sw = getSwitchById(switchId);
-        if (sw) {
-          sw.priority = parseInt(priority, 10);
+        if (!sw) return;
+        const newPriority = parseInt(priority, 10);
+        const oldPriority = sw.priority;
+        if (newPriority === oldPriority) return;
+
+        if (state.mode === 'config') {
+          sw.priority = newPriority;
+          state.selectedTerminalSwitch = switchId;
+          render();
+          return;
+        }
+
+        // Allow changing priority in Stable Realtime Mode -> triggers live STP re-convergence!
+        const currentStep = state.steps[state.currentStepIndex];
+        if (!currentStep || !currentStep.isRealtime) return;
+
+        stopAutoPlay();
+        stopTrafficAnimation();
+        state.addSwitchOpen = false;
+        sw.priority = newPriority;
+        state.selectedTerminalSwitch = switchId;
+        state.isReconvergence = true;
+        state.steps = buildPriorityChangeSteps(sw, oldPriority, newPriority);
+        state.currentStepIndex = 0;
+
+        if (state.steps.length > 1) {
+          render();
+          startAutoPlay(2600);
+        } else {
           render();
         }
+      }
+
+      function openAddSwitchPanel() {
+        const currentStep = state.steps[state.currentStepIndex];
+        if (!currentStep || !currentStep.isRealtime || state.switchCount >= 5) return;
+        const existingIds = getActiveSwitches().map((s) => s.id);
+        state.addSwitchOpen = true;
+        state.newSwitchPriority = 32768;
+        state.addSwitchError = '';
+        // Pre-select up to 2 existing switches so a loop/redundancy is easy to observe
+        state.newSwitchTargets = new Set(existingIds.slice(0, Math.min(2, existingIds.length)));
+        render();
+      }
+
+      function closeAddSwitchPanel() {
+        state.addSwitchOpen = false;
+        state.addSwitchError = '';
+        render();
+      }
+
+      function confirmAddSwitch() {
+        const currentStep = state.steps[state.currentStepIndex];
+        if (!currentStep || !currentStep.isRealtime || state.switchCount >= 5) return;
+
+        const targetIds = Array.from(state.newSwitchTargets).sort(compareSwitchIdOrder);
+        if (targetIds.length === 0) {
+          state.addSwitchError = 'Välj minst en befintlig switch att koppla in den nya switchen till.';
+          render();
+          return;
+        }
+
+        stopAutoPlay();
+        stopTrafficAnimation();
+
+        const prevStp = state.lastConvergedResult;
+        const newIdx = state.switchCount; // 0-based index for new switch (e.g. 3 -> SW4)
+        const newSwitch = state.switches[newIdx];
+        newSwitch.priority = parseInt(state.newSwitchPriority, 10);
+
+        // Clear any leftover pairCables touching the new switch, then connect chosen targets
+        Object.keys(state.pairCables).forEach((k) => {
+          if (k.includes(newSwitch.id)) state.pairCables[k] = 0;
+        });
+        targetIds.forEach((tid) => {
+          const pairKey = `${tid}-${newSwitch.id}`;
+          state.pairCables[pairKey] = 1;
+        });
+
+        state.switchCount += 1;
+        state.addSwitchOpen = false;
+        state.addSwitchError = '';
+        state.selectedTerminalSwitch = newSwitch.id;
+        rebuildLinksFromConfig();
+
+        state.isReconvergence = true;
+        state.steps = buildHotPlugSwitchSteps(prevStp, newSwitch, targetIds);
+        state.currentStepIndex = 0;
+
+        if (state.steps.length > 1) {
+          render();
+          startAutoPlay(2600);
+        } else {
+          render();
+        }
+      }
+
+      function selectTerminalSwitch(switchId) {
+        if (state.selectedTerminalSwitch === switchId) return;
+        state.selectedTerminalSwitch = switchId;
+        renderSwitchCards();
+        renderTerminalPanel();
       }
 
       function startSimulation() {
@@ -1780,6 +2406,7 @@
           return;
         }
         state.configWarning = '';
+        state.addSwitchOpen = false;
         stopAutoPlay();
         stopTrafficAnimation();
         state.cutLinkIds.clear();
@@ -1798,12 +2425,14 @@
         state.steps = [];
         state.currentStepIndex = 0;
         state.isReconvergence = false;
+        state.addSwitchOpen = false;
         rebuildLinksFromConfig();
         render();
       }
 
       function stepNext() {
         stopAutoPlay();
+        state.addSwitchOpen = false;
         if (state.currentStepIndex < state.steps.length - 1) {
           state.currentStepIndex += 1;
           render();
@@ -1812,6 +2441,7 @@
 
       function stepPrev() {
         stopAutoPlay();
+        state.addSwitchOpen = false;
         if (state.currentStepIndex > 0) {
           state.currentStepIndex -= 1;
           render();
@@ -1827,6 +2457,7 @@
 
         stopAutoPlay();
         stopTrafficAnimation();
+        state.addSwitchOpen = false;
 
         let wasCutAction = false;
         if (state.cutLinkIds.has(linkId)) {
@@ -1857,6 +2488,7 @@
         const link = state.links.find((l) => l.id === firstCutId);
         stopAutoPlay();
         stopTrafficAnimation();
+        state.addSwitchOpen = false;
         state.cutLinkIds.clear();
         state.isReconvergence = true;
         state.steps = buildReconvergenceSteps(link || state.links[0], false);
@@ -1897,12 +2529,17 @@
       function renderToolbar() {
         const toolbar = document.getElementById('stage-toolbar');
         const banner = document.getElementById('realtime-banner');
+        const addPanel = document.getElementById('add-switch-panel');
+        const openAddBtn = document.getElementById('btn-open-add-switch');
         const repairBtn = document.getElementById('btn-repair-all');
         const hintText = document.getElementById('stage-hint-text');
 
         if (state.mode === 'config') {
           banner.classList.add('hidden');
+          addPanel.classList.add('hidden');
           hintText.textContent = 'Klicka mellan två switchar för att växla 0, 1 eller 2 kablar';
+
+          const countsToShow = state.switchCount === 5 ? [2, 3, 4, 5] : [2, 3, 4];
 
           toolbar.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -1910,7 +2547,7 @@
                 <div class="flex items-center gap-2">
                   <span class="text-xs font-semibold text-slate-600 whitespace-nowrap">Antal switchar:</span>
                   <div class="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200">
-                    ${[2, 3, 4]
+                    ${countsToShow
                       .map(
                         (n) => `
                           <button type="button" data-action="set-count" data-count="${n}"
@@ -1964,15 +2601,24 @@
 
           if (currentStep && currentStep.isRealtime) {
             banner.classList.remove('hidden');
+            if (state.switchCount < 5) {
+              openAddBtn.classList.remove('hidden');
+              const nextSwId = state.switches[state.switchCount].id;
+              openAddBtn.textContent = `+ Koppla in ${nextSwId}`;
+            } else {
+              openAddBtn.classList.add('hidden');
+            }
             if (state.cutLinkIds.size > 0) {
               repairBtn.classList.remove('hidden');
             } else {
               repairBtn.classList.add('hidden');
             }
-            hintText.textContent = 'Klicka på en kabel för att klippa eller laga den';
+            hintText.textContent = 'Klicka på switch (CLI / Priority) eller kabel (klippa / laga)';
+            renderAddSwitchPanel();
           } else {
             banner.classList.add('hidden');
-            hintText.textContent = 'Följ stegen nedan eller tryck på Spela upp automatiskt';
+            addPanel.classList.add('hidden');
+            hintText.textContent = 'Klicka på en switch för att se show spanning-tree i detta steg';
           }
 
           toolbar.innerHTML = `
@@ -2013,6 +2659,80 @@
             </div>
           `;
         }
+      }
+
+      function renderAddSwitchPanel() {
+        const panel = document.getElementById('add-switch-panel');
+        if (!state.addSwitchOpen || state.switchCount >= 5) {
+          panel.classList.add('hidden');
+          return;
+        }
+        panel.classList.remove('hidden');
+
+        const newSw = state.switches[state.switchCount];
+        const existingSwitches = getActiveSwitches();
+
+        panel.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Koppla in ny switch i drift: <span class="font-mono-tabular text-blue-700">${newSw.id}</span></h2>
+              <p class="text-xs text-slate-600">MAC-adress: <span class="font-mono-tabular text-slate-800">${newSw.mac}</span> · Sätt önskad prioritet innan inkoppling för att testa STP-omkonvergering eller Root Bridge-kapning.</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div>
+              <label for="new-switch-prio-select" class="block text-xs font-semibold text-slate-700 mb-1.5">Bridge Priority för ${newSw.id}</label>
+              <select id="new-switch-prio-select"
+                class="w-full px-3 py-2 text-xs font-mono-tabular font-semibold text-slate-900 bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                ${PRIORITIES.map(
+                  (p) =>
+                    `<option value="${p}" ${state.newSwitchPriority === p ? 'selected' : ''}>${p}${
+                      p === 32768 ? ' (Standard)' : p === 4096 ? ' (Låg – tar över Root)' : ''
+                    }</option>`
+                ).join('')}
+              </select>
+            </div>
+
+            <div>
+              <span class="block text-xs font-semibold text-slate-700 mb-1.5">Anslut kablar (Gi) till:</span>
+              <div class="flex flex-wrap gap-2">
+                ${existingSwitches
+                  .map((sw) => {
+                    const checked = state.newSwitchTargets.has(sw.id);
+                    return `
+                      <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono-tabular font-semibold cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-blue-50 border-blue-400 text-blue-900'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }">
+                        <input type="checkbox" data-add-target="${sw.id}" ${checked ? 'checked' : ''} class="rounded text-blue-600 focus:ring-blue-500" />
+                        <span>${sw.id}</span>
+                      </label>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          </div>
+
+          ${
+            state.addSwitchError
+              ? `<div class="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-800">${state.addSwitchError}</div>`
+              : ''
+          }
+
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button type="button" data-action="cancel-add-switch"
+              class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap">
+              Avbryt
+            </button>
+            <button type="button" data-action="confirm-add-switch"
+              class="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap">
+              Koppla in ${newSw.id} i nätverket
+            </button>
+          </div>
+        `;
       }
 
       function renderTopologySVG() {
@@ -2253,6 +2973,8 @@
 
         const activeSwitches = getActiveSwitches();
         const currentStep = state.mode === 'config' ? null : state.steps[state.currentStepIndex];
+        const canEditPrio =
+          state.mode === 'config' || (currentStep && currentStep.isRealtime);
 
         activeSwitches.forEach((sw) => {
           const pos = getSwitchPos(sw.id);
@@ -2263,46 +2985,65 @@
             currentStep && currentStep.rootBridgeIds && currentStep.rootBridgeIds.includes(sw.id);
           const isHighlighted =
             currentStep && currentStep.highlightSwitches && currentStep.highlightSwitches.includes(sw.id);
+          const isSelectedForCli = state.selectedTerminalSwitch === sw.id;
           const swRes = currentStep && currentStep.switchResults ? currentStep.switchResults[sw.id] : null;
 
           const card = document.createElement('div');
+          card.setAttribute('data-switch-card', sw.id);
           card.style.left = `${leftPct}%`;
           card.style.top = `${topPct}%`;
           card.style.transform = 'translate(-50%, -50%)';
-          card.style.width = '20%';
-          card.style.minWidth = '136px';
+          card.style.width = state.switchCount === 5 ? '18.5%' : '20%';
+          card.style.minWidth = '134px';
           card.style.maxWidth = '170px';
 
-          let borderStyle = 'border-slate-300 bg-white';
+          let borderStyle = 'border-slate-300 bg-white hover:border-slate-400';
           if (isRoot) {
             borderStyle = 'border-amber-400 bg-amber-50/95 ring-2 ring-amber-400/50';
           } else if (isHighlighted) {
             borderStyle = 'border-blue-500 bg-white switch-focus-ring';
+          } else if (isSelectedForCli) {
+            borderStyle = 'border-slate-800 bg-white ring-2 ring-slate-800/15';
           }
 
-          card.className = `switch-card pointer-events-auto absolute rounded-xl border-2 px-2.5 py-2 shadow-sm ${borderStyle}`;
+          card.className = `switch-card pointer-events-auto cursor-pointer absolute rounded-xl border-2 px-2.5 py-2 shadow-sm ${borderStyle}`;
 
-          const prioControl =
-            state.mode === 'config'
-              ? `<select data-switch-prio="${sw.id}" aria-label="Bridge Priority för ${sw.id}"
-                   class="w-full mt-1 px-1.5 py-1 text-[11px] font-mono-tabular font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
-                   ${PRIORITIES.map(
-                     (p) =>
-                       `<option value="${p}" ${sw.priority === p ? 'selected' : ''}>Prio: ${p}${
-                         p === 32768 ? ' (Std)' : ''
-                       }</option>`
-                   ).join('')}
-                 </select>`
-              : `<div class="mt-1 flex items-center justify-between text-[10.5px] font-mono-tabular text-slate-600 bg-white/80 border border-slate-200/80 rounded px-1.5 py-0.5">
-                   <span>Prio: <strong class="text-slate-900">${sw.priority}</strong></span>
-                   ${
-                     currentStep && currentStep.showRpc && swRes
-                       ? `<span class="${swRes.isRoot ? 'text-amber-800 font-bold' : 'text-slate-700 font-semibold'}">Cost: ${
-                           swRes.rootPathCost === Infinity ? '∞' : swRes.rootPathCost
-                         }</span>`
-                       : ''
-                   }
-                 </div>`;
+          let prioControl = '';
+          if (canEditPrio) {
+            prioControl = `
+              <div class="mt-1 flex items-center gap-1">
+                <select data-switch-prio="${sw.id}" aria-label="Bridge Priority för ${sw.id}"
+                  class="min-w-0 flex-1 px-1.5 py-0.5 text-[10.5px] font-mono-tabular font-semibold text-slate-800 bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
+                  ${PRIORITIES.map(
+                    (p) =>
+                      `<option value="${p}" ${sw.priority === p ? 'selected' : ''}>Prio ${p}${
+                        p === 32768 ? ' (Std)' : ''
+                      }</option>`
+                  ).join('')}
+                </select>
+                ${
+                  currentStep && currentStep.showRpc && swRes
+                    ? `<span class="shrink-0 text-[10px] font-mono-tabular px-1 py-0.5 rounded bg-white/90 border border-slate-200 ${
+                        swRes.isRoot ? 'text-amber-800 font-bold' : 'text-slate-700 font-semibold'
+                      }" title="Root Path Cost">C:${swRes.rootPathCost === Infinity ? '∞' : swRes.rootPathCost}</span>`
+                    : ''
+                }
+              </div>
+            `;
+          } else {
+            prioControl = `
+              <div class="mt-1 flex items-center justify-between text-[10.5px] font-mono-tabular text-slate-600 bg-white/80 border border-slate-200/80 rounded px-1.5 py-0.5">
+                <span>Prio: <strong class="text-slate-900">${sw.priority}</strong></span>
+                ${
+                  currentStep && currentStep.showRpc && swRes
+                    ? `<span class="${swRes.isRoot ? 'text-amber-800 font-bold' : 'text-slate-700 font-semibold'}">Cost: ${
+                        swRes.rootPathCost === Infinity ? '∞' : swRes.rootPathCost
+                      }</span>`
+                    : ''
+                }
+              </div>
+            `;
+          }
 
           card.innerHTML = `
             <div class="flex items-center justify-between gap-1">
@@ -2321,6 +3062,8 @@
                        </svg>
                        <span>ROOT</span>
                      </div>`
+                  : isSelectedForCli
+                  ? `<span class="text-[9.5px] font-mono-tabular font-semibold text-slate-700">CLI</span>`
                   : `<span class="text-[10px] font-medium text-slate-400">Switch</span>`
               }
             </div>
@@ -2330,8 +3073,182 @@
             ${prioControl}
           `;
 
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('select')) return;
+            selectTerminalSwitch(sw.id);
+          });
+
           layer.appendChild(card);
         });
+      }
+
+      // =========================================================================
+      // LIVE CISCO IOS TERMINAL RENDERER (show spanning-tree)
+      // =========================================================================
+      function formatCiscoMac(mac) {
+        const clean = mac.replace(/:/g, '').toUpperCase();
+        return `${clean.slice(0, 4)}.${clean.slice(4, 8)}.${clean.slice(8, 12)}`;
+      }
+
+      function renderTerminalPanel() {
+        const tabsEl = document.getElementById('cli-switch-tabs');
+        const outEl = document.getElementById('cli-terminal-output');
+        const activeSwitches = getActiveSwitches();
+
+        if (!activeSwitches.some((s) => s.id === state.selectedTerminalSwitch)) {
+          state.selectedTerminalSwitch = activeSwitches[0].id;
+        }
+
+        tabsEl.innerHTML = activeSwitches
+          .map((sw) => {
+            const active = sw.id === state.selectedTerminalSwitch;
+            return `
+              <button type="button" data-action="select-cli" data-switch="${sw.id}"
+                class="px-2.5 py-1 text-[11px] font-mono-tabular font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-slate-700 text-white'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
+                }">
+                ${sw.id}
+              </button>
+            `;
+          })
+          .join('');
+
+        const sw = getSwitchById(state.selectedTerminalSwitch);
+        const swCiscoMac = formatCiscoMac(sw.mac);
+        const swExtPrio = sw.priority + 1;
+        const currentStep = state.mode === 'config' ? null : state.steps[state.currentStepIndex];
+
+        const lines = [];
+        lines.push(`<span class="text-emerald-400 font-semibold">${sw.id}#</span> <span class="text-white">show spanning-tree</span>`);
+        lines.push('');
+        lines.push(`<span class="text-sky-300 font-semibold">VLAN0001</span>`);
+        lines.push(`  Spanning tree enabled protocol ieee`);
+
+        if (state.mode === 'config' || !currentStep) {
+          lines.push(`  Root ID    <span class="text-slate-400">Ej vald ännu (starta simuleringen för Root Bridge-val)</span>`);
+          lines.push('');
+          lines.push(`  Bridge ID  Priority    <span class="text-slate-100">${swExtPrio}</span>  (priority ${sw.priority} sys-id-ext 1)`);
+          lines.push(`             Address     ${swCiscoMac}`);
+          lines.push(`             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec`);
+          lines.push(`             Aging Time  300 sec`);
+          lines.push('');
+          lines.push(`Interface           Role Sts Cost      Prio.Nbr Type`);
+          lines.push(`------------------- ---- --- --------- -------- --------------------------------`);
+
+          const swLinks = state.links
+            .filter((l) => l.a === sw.id || l.b === sw.id)
+            .map((l) => {
+              const isA = l.a === sw.id;
+              return {
+                portNum: isA ? l.portA : l.portB,
+                portName: isA ? l.portNameA : l.portNameB,
+                portId: isA ? l.portIdA : l.portIdB,
+                cost: l.cost,
+              };
+            })
+            .sort((a, b) => a.portNum - b.portNum);
+
+          if (swLinks.length === 0) {
+            lines.push(`<span class="text-slate-500">  (Inga anslutna kablar på ${sw.id})</span>`);
+          } else {
+            swLinks.forEach((p) => {
+              const colIf = p.portName.padEnd(20, ' ');
+              const colRole = '----'.padEnd(5, ' ');
+              const colSts = '---'.padEnd(4, ' ');
+              const colCost = String(p.cost).padEnd(10, ' ');
+              const colPrio = p.portId.padEnd(9, ' ');
+              lines.push(`${colIf}<span class="text-slate-400">${colRole}${colSts}</span>${colCost}${colPrio}P2p`);
+            });
+          }
+        } else {
+          const swRes = currentStep.switchResults ? currentStep.switchResults[sw.id] : null;
+          const rootId = swRes ? swRes.rootId : currentStep.rootBridgeIds[0];
+          const rootSw = getSwitchById(rootId) || sw;
+          const rootCiscoMac = formatCiscoMac(rootSw.mac);
+          const rootExtPrio = rootSw.priority + 1;
+          const isRootNow = currentStep.rootBridgeIds.includes(sw.id);
+
+          const swPorts = Object.values(currentStep.ports)
+            .filter((p) => p.switchId === sw.id)
+            .sort((a, b) => a.portNum - b.portNum);
+          const activeRp = swPorts.find((p) => p.role === 'RP');
+
+          lines.push(`  Root ID    Priority    <span class="text-amber-300">${rootExtPrio}</span>  (priority ${rootSw.priority} sys-id-ext 1)`);
+          lines.push(`             Address     <span class="text-amber-300">${rootCiscoMac}</span>`);
+          if (isRootNow) {
+            lines.push(`             <span class="text-amber-300 font-semibold">This bridge is the root</span>`);
+          } else {
+            const costText =
+              currentStep.showRpc && swRes
+                ? swRes.rootPathCost === Infinity
+                  ? '---'
+                  : String(swRes.rootPathCost)
+                : 'beräknas...';
+            const rpText = activeRp
+              ? `${activeRp.portNum} (GigabitEthernet0/${activeRp.portNum})`
+              : 'ej vald ännu';
+            lines.push(`             Cost        ${costText}`);
+            lines.push(`             Port        ${rpText}`);
+          }
+          lines.push(`             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec`);
+          lines.push('');
+          lines.push(`  Bridge ID  Priority    <span class="text-slate-100">${swExtPrio}</span>  (priority ${sw.priority} sys-id-ext 1)`);
+          lines.push(`             Address     ${swCiscoMac}`);
+          lines.push(`             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec`);
+          lines.push(`             Aging Time  300 sec`);
+          lines.push('');
+          lines.push(`Interface           Role Sts Cost      Prio.Nbr Type`);
+          lines.push(`------------------- ---- --- --------- -------- --------------------------------`);
+
+          if (swPorts.length === 0) {
+            lines.push(`<span class="text-slate-500">  (Inga anslutna portar på ${sw.id})</span>`);
+          } else {
+            swPorts.forEach((p) => {
+              let roleStr = '----';
+              let stsStr = '---';
+              let stsClass = 'text-slate-400';
+              let typeStr = 'P2p';
+              let costStr = String(GIGABIT_COST);
+
+              if (p.state === 'DOWN' || p.role === 'DOWN') {
+                roleStr = 'Down';
+                stsStr = 'DIS';
+                stsClass = 'text-red-400 font-semibold';
+                costStr = '-';
+                typeStr = 'P2p (link down)';
+              } else {
+                if (p.role === 'RP') roleStr = 'Root';
+                else if (p.role === 'DP') roleStr = 'Desg';
+                else if (p.role === 'BLK') roleStr = 'Altn';
+
+                if (p.state === 'FWD') {
+                  stsStr = 'FWD';
+                  stsClass = 'text-emerald-400 font-semibold';
+                } else if (p.state === 'LSN') {
+                  stsStr = 'LSN';
+                  stsClass = 'text-amber-300 font-semibold';
+                } else if (p.state === 'LRN') {
+                  stsStr = 'LRN';
+                  stsClass = 'text-amber-300 font-semibold';
+                } else if (p.state === 'BLK') {
+                  stsStr = 'BLK';
+                  stsClass = 'text-orange-400 font-semibold';
+                }
+              }
+
+              const colIf = p.portName.padEnd(20, ' ');
+              const colRole = roleStr.padEnd(5, ' ');
+              const colSts = stsStr.padEnd(4, ' ');
+              const colCost = costStr.padEnd(10, ' ');
+              const colPrio = `128.${p.portNum}`.padEnd(9, ' ');
+              lines.push(`${colIf}${colRole}<span class="${stsClass}">${colSts}</span>${colCost}${colPrio}${typeStr}`);
+            });
+          }
+        }
+
+        outEl.innerHTML = lines.join('\n');
       }
 
       function renderTeacherAndSecondaryPanel() {
@@ -2505,6 +3422,7 @@
         renderToolbar();
         renderTopologySVG();
         renderSwitchCards();
+        renderTerminalPanel();
         renderTeacherAndSecondaryPanel();
 
         // Manage live traffic dots in Stable Realtime Mode
@@ -2547,7 +3465,15 @@
         repairAllCables();
       });
 
-      // Delegated clicks for dynamically rendered toolbar & sidebar controls
+      document.getElementById('btn-open-add-switch').addEventListener('click', () => {
+        if (state.addSwitchOpen) {
+          closeAddSwitchPanel();
+        } else {
+          openAddSwitchPanel();
+        }
+      });
+
+      // Delegated clicks for dynamically rendered toolbar, CLI tabs, add-switch & sidebar controls
       document.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
@@ -2570,14 +3496,114 @@
           toggleAutoPlay();
         } else if (action === 'reset-sim') {
           returnToConfig();
+        } else if (action === 'select-cli') {
+          selectTerminalSwitch(btn.getAttribute('data-switch'));
+        } else if (action === 'cancel-add-switch') {
+          closeAddSwitchPanel();
+        } else if (action === 'confirm-add-switch') {
+          confirmAddSwitch();
+        } else if (action === 'download-html') {
+          downloadStandaloneHtml(btn);
         }
       });
 
-      // Delegated change handler for switch Bridge Priority dropdowns
+      async function downloadStandaloneHtml(triggerBtn) {
+        let htmlContent = '';
+
+        // 1. Prefer fetching the exact pristine source file over HTTP/HTTPS
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+          try {
+            const resp = await fetch(window.location.href, { cache: 'no-store' });
+            if (resp.ok) {
+              const raw = await resp.text();
+              if (raw && raw.includes('<!DOCTYPE html>') && raw.includes('STP-Simulator')) {
+                // Strip any dev-server injected Vite client scripts so the downloaded file is 100% standalone
+                htmlContent = raw.replace(/\s*<script[^>]*src="\/@vite\/client"[^>]*><\/script>\s*/gi, '\n');
+              }
+            }
+          } catch (_err) {
+            // Fall through to clean DOM serialization
+          }
+        }
+
+        // 2. Fallback for local file:// usage: serialize a cleanly reset DOM clone
+        if (!htmlContent) {
+          const clone = document.documentElement.cloneNode(true);
+          // Remove dev scripts & Tailwind CDN runtime-injected style sheets
+          clone.querySelectorAll('script[src*="/@vite/client"]').forEach((el) => el.remove());
+          const styles = Array.from(clone.querySelectorAll('head style'));
+          styles.forEach((st) => {
+            if (!st.textContent.includes('.stage-grid')) {
+              st.remove();
+            }
+          });
+          // Clear dynamic runtime containers so downloaded file initializes fresh
+          [
+            '#stage-toolbar',
+            '#add-switch-panel',
+            '#layer-guides',
+            '#layer-links',
+            '#layer-traffic',
+            '#layer-ports',
+            '#layer-cut-icons',
+            '#switch-layer',
+            '#cli-switch-tabs',
+            '#cli-terminal-output',
+            '#teacher-content',
+            '#secondary-panel-body',
+          ].forEach((sel) => {
+            const node = clone.querySelector(sel);
+            if (node) node.innerHTML = '';
+          });
+          ['#realtime-banner', '#add-switch-panel', '#step-progress-wrap', '#btn-repair-all'].forEach((sel) => {
+            const node = clone.querySelector(sel);
+            if (node) node.classList.add('hidden');
+          });
+          htmlContent = '<!DOCTYPE html>\n' + clone.outerHTML;
+        }
+
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'index.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        if (triggerBtn) {
+          const labelNode = triggerBtn.querySelector('span') || triggerBtn;
+          const prevText = labelNode.textContent;
+          labelNode.textContent = 'Nedladdad!';
+          setTimeout(() => {
+            labelNode.textContent = prevText;
+          }, 1800);
+        }
+      }
+
+      // Delegated change handler for switch Bridge Priority dropdowns & add-switch form
       document.addEventListener('change', (e) => {
         const sel = e.target.closest('select[data-switch-prio]');
-        if (!sel) return;
-        updateSwitchPriority(sel.getAttribute('data-switch-prio'), sel.value);
+        if (sel) {
+          updateSwitchPriority(sel.getAttribute('data-switch-prio'), sel.value);
+          return;
+        }
+        if (e.target.id === 'new-switch-prio-select') {
+          state.newSwitchPriority = parseInt(e.target.value, 10);
+          return;
+        }
+        const targetCb = e.target.closest('input[data-add-target]');
+        if (targetCb) {
+          const tid = targetCb.getAttribute('data-add-target');
+          if (targetCb.checked) {
+            state.newSwitchTargets.add(tid);
+          } else {
+            state.newSwitchTargets.delete(tid);
+          }
+          state.addSwitchError = '';
+          renderAddSwitchPanel();
+        }
       });
 
       // Keyboard navigation support in simulation mode (Left / Right arrows)
