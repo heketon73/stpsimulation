@@ -172,7 +172,7 @@
             <div class="flex items-center gap-2 font-medium text-slate-800">
               <span>Nätverkstopologi</span>
               <span aria-hidden="true" class="text-slate-300">·</span>
-              <span id="stage-meta-text" class="text-slate-500 font-normal">VLAN 1 · IEEE 802.1D · GigabitEthernet (Cost = 4)</span>
+              <span id="stage-meta-text" class="text-slate-500 font-normal">VLAN 1 · IEEE 802.1D · 10M (100) · 100M (19) · 1G (4) · 10G (2)</span>
             </div>
             <div id="stage-hint-text" class="text-slate-500">
               Klicka mellan två switchar för att växla 0, 1 eller 2 kablar
@@ -317,7 +317,7 @@
             <div>
               <p class="font-semibold text-slate-900">2. Val av Root Port (RP – 1 per icke-root switch)</p>
               <ol class="list-decimal list-inside space-y-0.5 mt-1">
-                <li>Lägst <strong class="text-slate-800">Root Path Cost</strong> (1 Gbps = Cost 4).</li>
+                <li>Lägst <strong class="text-slate-800">Root Path Cost</strong> (10 Mbps = 100, 100 Mbps = 19, 1 Gbps = 4, 10 Gbps = 2 – eller manuellt angiven kostnad).</li>
                 <li>Lägst <strong class="text-slate-800">Sender Bridge ID</strong> (grannswitchens BID).</li>
                 <li>Lägst <strong class="text-slate-800">Sender Port ID</strong> (grannens port, t.ex. <span class="font-mono-tabular">Gi0/1</span> slår <span class="font-mono-tabular">Gi0/2</span>).</li>
                 <li>Lägst egen <strong class="text-slate-800">Port ID</strong>.</li>
@@ -350,6 +350,42 @@
       ];
 
       const GIGABIT_COST = 4;
+      const DEFAULT_SPEED_KEY = '1G';
+      const SPEED_ORDER = ['10M', '100M', '1G', '10G'];
+      const SPEED_PRESETS = {
+        '10M': {
+          key: '10M',
+          label: '10 Mbps',
+          shortLabel: '10M',
+          cost: 100,
+          prefix: 'Et',
+          fullName: 'Ethernet',
+        },
+        '100M': {
+          key: '100M',
+          label: '100 Mbps',
+          shortLabel: '100M',
+          cost: 19,
+          prefix: 'Fa',
+          fullName: 'FastEthernet',
+        },
+        '1G': {
+          key: '1G',
+          label: '1 Gbps',
+          shortLabel: '1G',
+          cost: 4,
+          prefix: 'Gi',
+          fullName: 'GigabitEthernet',
+        },
+        '10G': {
+          key: '10G',
+          label: '10 Gbps',
+          shortLabel: '10G',
+          cost: 2,
+          prefix: 'Te',
+          fullName: 'TenGigabitEthernet',
+        },
+      };
       const SVG_W = 820;
       const SVG_H = 540;
 
@@ -416,6 +452,8 @@
           'SW3-SW5': 0,
           'SW4-SW5': 0,
         },
+        // Per-link speed & optional manual cost override: linkId -> { speed, cost, isCustomCost }
+        linkConfigs: {},
         // Active links generated from pairCables with assigned port numbers
         links: [],
         // Set of cut link IDs in realtime / reconvergence mode
@@ -484,6 +522,19 @@
         return parseInt(idA.slice(2), 10) - parseInt(idB.slice(2), 10);
       }
 
+      function getLinkConfig(linkId) {
+        const existing = state.linkConfigs[linkId];
+        if (existing && SPEED_PRESETS[existing.speed]) {
+          return existing;
+        }
+        const sp = SPEED_PRESETS[DEFAULT_SPEED_KEY];
+        return {
+          speed: sp.key,
+          cost: sp.cost,
+          isCustomCost: false,
+        };
+      }
+
       function rebuildLinksFromConfig() {
         const pairs = getAllPairs(state.switchCount);
         const portCounters = {};
@@ -499,8 +550,14 @@
             portCounters[pair.b] += 1;
             const portA = portCounters[pair.a];
             const portB = portCounters[pair.b];
+            const linkId = `${pair.key}-${idx + 1}`;
+            const cfg = getLinkConfig(linkId);
+            const sp = SPEED_PRESETS[cfg.speed] || SPEED_PRESETS[DEFAULT_SPEED_KEY];
+            const linkCost =
+              Number.isFinite(cfg.cost) && cfg.cost >= 1 ? Math.round(cfg.cost) : sp.cost;
+            const isCustomCost = Boolean(cfg.isCustomCost) && linkCost !== sp.cost;
             links.push({
-              id: `${pair.key}-${idx + 1}`,
+              id: linkId,
               pairKey: pair.key,
               cableIndex: idx,
               totalInPair: count,
@@ -508,11 +565,17 @@
               b: pair.b,
               portA: portA,
               portB: portB,
-              portNameA: `Gi0/${portA}`,
-              portNameB: `Gi0/${portB}`,
+              portNameA: `${sp.prefix}0/${portA}`,
+              portNameB: `${sp.prefix}0/${portB}`,
               portIdA: `128.${portA}`,
               portIdB: `128.${portB}`,
-              cost: GIGABIT_COST,
+              speed: sp.key,
+              speedLabel: sp.label,
+              speedShort: sp.shortLabel,
+              interfaceFullName: sp.fullName,
+              defaultCost: sp.cost,
+              cost: linkCost,
+              isCustomCost: isCustomCost,
             });
           }
         });
@@ -598,6 +661,10 @@
             switchId: l.a,
             portName: l.portNameA,
             portNum: l.portA,
+            cost: l.cost,
+            speedShort: l.speedShort,
+            interfaceFullName: l.interfaceFullName,
+            isCustomCost: l.isCustomCost,
             role: isCut ? 'DOWN' : 'INIT',
             state: isCut ? 'DOWN' : 'INIT',
           };
@@ -607,6 +674,10 @@
             switchId: l.b,
             portName: l.portNameB,
             portNum: l.portB,
+            cost: l.cost,
+            speedShort: l.speedShort,
+            interfaceFullName: l.interfaceFullName,
+            isCustomCost: l.isCustomCost,
             role: isCut ? 'DOWN' : 'INIT',
             state: isCut ? 'DOWN' : 'INIT',
           };
@@ -947,6 +1018,10 @@
             switchId: l.a,
             portName: l.portNameA,
             portNum: l.portA,
+            cost: l.cost,
+            speedShort: l.speedShort,
+            interfaceFullName: l.interfaceFullName,
+            isCustomCost: l.isCustomCost,
             role: isCut ? 'DOWN' : 'NONE',
             state: isCut ? 'DOWN' : 'NONE',
           };
@@ -956,6 +1031,10 @@
             switchId: l.b,
             portName: l.portNameB,
             portNum: l.portB,
+            cost: l.cost,
+            speedShort: l.speedShort,
+            interfaceFullName: l.interfaceFullName,
+            isCustomCost: l.isCustomCost,
             role: isCut ? 'DOWN' : 'NONE',
             state: isCut ? 'DOWN' : 'NONE',
           };
@@ -1714,6 +1793,240 @@
       }
 
       // =========================================================================
+      // BUILD RE-CONVERGENCE TIMELINE ON LIVE LINK SPEED / COST CHANGE
+      // =========================================================================
+      function buildLinkCostChangeSteps(link, prevInfo, changeType) {
+        const prevStp = state.lastConvergedResult;
+        const activeSwitches = getActiveSwitches();
+        const nextStp = computeSTP(activeSwitches, state.links, state.cutLinkIds);
+
+        const openingPortKeys = [];
+        const closingPortKeys = [];
+        const roleChangedKeys = [];
+        Object.keys(nextStp.ports).forEach((key) => {
+          const prevP = prevStp.ports[key];
+          const nextP = nextStp.ports[key];
+          if (!prevP) return;
+          if (nextP.state === 'FWD' && prevP.state !== 'FWD') {
+            openingPortKeys.push(key);
+          }
+          if (nextP.state === 'BLK' && prevP.state !== 'BLK') {
+            closingPortKeys.push(key);
+          }
+          if (nextP.role !== prevP.role) {
+            roleChangedKeys.push(key);
+          }
+        });
+
+        const rpcChanges = activeSwitches
+          .filter((s) => {
+            const before = prevStp.switchResults[s.id]?.rootPathCost;
+            const after = nextStp.switchResults[s.id]?.rootPathCost;
+            return before !== after;
+          })
+          .map(
+            (s) =>
+              `${s.id}: ${prevStp.switchResults[s.id]?.rootPathCost} → ${nextStp.switchResults[s.id]?.rootPathCost}`
+          );
+
+        const linkLabel = `${link.a} (${link.portNameA}) ↔ ${link.b} (${link.portNameB})`;
+        const changeSummary =
+          changeType === 'speed'
+            ? `hastigheten på <strong>${linkLabel}</strong> från <span class="font-mono-tabular font-semibold">${prevInfo.speedLabel} (Cost ${prevInfo.cost})</span> till <span class="font-mono-tabular font-semibold">${link.speedLabel} (Cost ${link.cost})</span>`
+            : `STP-kostnaden manuellt på <strong>${linkLabel}</strong> (${link.speedLabel}) från <span class="font-mono-tabular font-semibold">Cost ${prevInfo.cost}</span> till <span class="font-mono-tabular font-semibold">Cost ${link.cost}</span>`;
+
+        const steps = [];
+
+        // No port role or forwarding/blocking state changes -> immediate update
+        if (
+          openingPortKeys.length === 0 &&
+          closingPortKeys.length === 0 &&
+          roleChangedKeys.length === 0
+        ) {
+          steps.push({
+            phase: 'Länkkostnad uppdaterad – Ingen portändring',
+            title:
+              changeType === 'speed'
+                ? `Interfacehastighet ändrad till ${link.speedLabel} (Cost ${link.cost})`
+                : `Manuell kostnad ändrad till Cost ${link.cost}`,
+            html: `
+              <p>Du ändrade ${changeSummary}.</p>
+              <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Resultat:</strong> Inga portroller (RP/DP/BLK) behövde ändras, så trafiken fortsätter helt utan avbrott!</div>
+                ${
+                  rpcChanges.length > 0
+                    ? `<div><strong>Uppdaterad Root Path Cost:</strong> <span class="font-mono-tabular font-semibold">${rpcChanges.join(', ')}</span></div>`
+                    : ''
+                }
+              </div>
+            `,
+            ports: clonePorts(nextStp.ports),
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: [link.a, link.b],
+            highlightLinks: [link.id],
+            showBpduFlow: false,
+            isRealtime: true,
+          });
+          state.lastConvergedResult = nextStp;
+          return steps;
+        }
+
+        const openingDesc = openingPortKeys
+          .map((k) => `${nextStp.ports[k].switchId} ${nextStp.ports[k].portName} (blir ${nextStp.ports[k].role})`)
+          .join(', ');
+        const closingDesc = closingPortKeys
+          .map((k) => `${nextStp.ports[k].switchId} ${nextStp.ports[k].portName}`)
+          .join(', ');
+
+        // Step 1: Cost/Speed change triggers BPDU recalculation
+        const step1Ports = clonePorts(prevStp.ports);
+        // Sync updated interface names & cost onto the modified link immediately
+        [`${link.id}:A`, `${link.id}:B`].forEach((k) => {
+          if (step1Ports[k] && nextStp.ports[k]) {
+            step1Ports[k].portName = nextStp.ports[k].portName;
+            step1Ports[k].cost = nextStp.ports[k].cost;
+            step1Ports[k].speedShort = nextStp.ports[k].speedShort;
+            step1Ports[k].interfaceFullName = nextStp.ports[k].interfaceFullName;
+            step1Ports[k].isCustomCost = nextStp.ports[k].isCustomCost;
+          }
+        });
+        closingPortKeys.forEach((k) => {
+          step1Ports[k].role = 'BLK';
+          step1Ports[k].state = 'BLK';
+        });
+
+        steps.push({
+          phase: 'Omräkning 1: Länkkostnad ändrad',
+          title:
+            changeType === 'speed'
+              ? `Hastighet ändrad till ${link.speedLabel} – STP räknar om bästa väg!`
+              : `Manuell kostnad ändrad till Cost ${link.cost} – STP räknar om!`,
+          html: `
+            <p>Du ändrade ${changeSummary}. Switcharna jämför omedelbart sina nya <strong>Root Path Costs</strong> via BPDU-meddelanden.</p>
+            <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+              <div><strong>Varför räknar STP om?</strong> Ändringen påverkade vilken väg till Root Bridge (<span class="font-mono-tabular font-semibold">${nextStp.rootBridgeIds.join(', ')}</span>) som har lägst total kostnad.</div>
+              ${
+                rpcChanges.length > 0
+                  ? `<div><strong>Ny Root Path Cost:</strong> <span class="font-mono-tabular font-semibold">${rpcChanges.join(', ')}</span></div>`
+                  : ''
+              }
+            </div>
+            ${
+              closingPortKeys.length > 0
+                ? `<p class="text-xs text-slate-600">Portar som nu förlorar valet (<span class="font-mono-tabular font-semibold text-red-700">${closingDesc}</span>) går direkt till <strong>Blocking (BLK)</strong> för att förhindra loopar.</p>`
+                : ''
+            }
+          `,
+          ports: step1Ports,
+          rootBridgeIds: [...nextStp.rootBridgeIds],
+          showRpc: true,
+          switchResults: nextStp.switchResults,
+          highlightSwitches: [link.a, link.b],
+          highlightLinks: [link.id],
+          showBpduFlow: true,
+          isRealtime: false,
+        });
+
+        if (openingPortKeys.length > 0) {
+          const openingLinks = Array.from(
+            new Set(openingPortKeys.map((k) => nextStp.ports[k].linkId))
+          );
+          const openingSwitches = Array.from(
+            new Set(openingPortKeys.map((k) => nextStp.ports[k].switchId))
+          );
+
+          const lsnPorts = clonePorts(nextStp.ports);
+          openingPortKeys.forEach((k) => {
+            lsnPorts[k].state = 'LSN';
+          });
+
+          steps.push({
+            phase: 'Omräkning 2: Listening (15 sek)',
+            title: 'Övergångstillstånd: Listening (15 sekunder)',
+            html: `
+              <p>Tidigare blockerade portar som nu ger bättre väg till Root Bridge går in i <strong>Listening (LSN)</strong> under <strong>15 sekunder</strong>.</p>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Portar i Listening:</strong> <span class="font-mono-tabular font-semibold">${openingDesc}</span></div>
+                <div><strong>Vad händer?</strong> Switcharna skickar och lyssnar på BPDU:er för att verifiera en loop-fri topologi innan trafik släpps fram.</div>
+              </div>
+            `,
+            ports: lsnPorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: openingSwitches,
+            highlightLinks: openingLinks,
+            showBpduFlow: true,
+            isRealtime: false,
+          });
+
+          const lrnPorts = clonePorts(nextStp.ports);
+          openingPortKeys.forEach((k) => {
+            lrnPorts[k].state = 'LRN';
+          });
+
+          steps.push({
+            phase: 'Omräkning 3: Learning (15 sek)',
+            title: 'Övergångstillstånd: Learning (15 sekunder)',
+            html: `
+              <p>Portarna övergår till <strong>Learning (LRN)</strong> i ytterligare <strong>15 sekunder</strong>.</p>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed space-y-1">
+                <div><strong>Portar i Learning:</strong> <span class="font-mono-tabular font-semibold">${openingDesc}</span></div>
+                <div><strong>Vad händer?</strong> MAC-adresstabellerna uppdateras för de nya aktiva vägarna innan Forwarding aktiveras.</div>
+              </div>
+            `,
+            ports: lrnPorts,
+            rootBridgeIds: [...nextStp.rootBridgeIds],
+            showRpc: true,
+            switchResults: nextStp.switchResults,
+            highlightSwitches: openingSwitches,
+            highlightLinks: openingLinks,
+            showBpduFlow: false,
+            isRealtime: false,
+          });
+        }
+
+        const blockedList = Object.values(nextStp.ports)
+          .filter((p) => p.role === 'BLK')
+          .map((p) => `${p.switchId} ${p.portName}`);
+        const activeCount = state.links.filter((l) => {
+          if (state.cutLinkIds.has(l.id)) return false;
+          const pA = nextStp.ports[`${l.id}:A`];
+          const pB = nextStp.ports[`${l.id}:B`];
+          return pA.state === 'FWD' && pB.state === 'FWD';
+        }).length;
+
+        steps.push({
+          phase: 'Stabilt Realtidsläge',
+          title: 'Omkonvergering klar efter kostnadsändring',
+          html: `
+            <p><strong>Nätverket har konvergerat om!</strong> Trafiken använder nu den mest kostnadseffektiva och loop-fria vägen till Root Bridge.</p>
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1.5 text-slate-700">
+              <div><strong>Root Bridge:</strong> <span class="font-mono-tabular font-semibold text-slate-900">${nextStp.rootBridgeIds.join(', ')}</span></div>
+              <div><strong>Aktiva länkar i Forwarding:</strong> <span class="font-mono-tabular font-semibold text-emerald-700">${activeCount} st</span></div>
+              <div><strong>Blockerade portar (BLK):</strong> <span class="font-mono-tabular font-semibold text-red-700">${blockedList.length > 0 ? blockedList.join(', ') : 'Inga'}</span></div>
+            </div>
+            <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-950 text-xs leading-relaxed">
+              Granska den nya kostnaden och porttypen direkt i <span class="font-mono-tabular font-semibold">show spanning-tree</span> i terminalfönstret nedan.
+            </div>
+          `,
+          ports: clonePorts(nextStp.ports),
+          rootBridgeIds: [...nextStp.rootBridgeIds],
+          showRpc: true,
+          switchResults: nextStp.switchResults,
+          highlightSwitches: [],
+          highlightLinks: [],
+          showBpduFlow: false,
+          isRealtime: true,
+        });
+
+        state.lastConvergedResult = nextStp;
+        return steps;
+      }
+
+      // =========================================================================
       // BUILD RE-CONVERGENCE TIMELINE ON HOT-PLUGGING A NEW SWITCH
       // =========================================================================
       function buildHotPlugSwitchSteps(prevStp, newSwitch, targetIds) {
@@ -2216,6 +2529,7 @@
         state.cutLinkIds.clear();
         state.configWarning = '';
         state.addSwitchOpen = false;
+        state.linkConfigs = {};
 
         // Reset all pairs to 0 first
         Object.keys(state.pairCables).forEach((k) => (state.pairCables[k] = 0));
@@ -2298,6 +2612,109 @@
         state.selectedTerminalSwitch = switchId;
         state.isReconvergence = true;
         state.steps = buildPriorityChangeSteps(sw, oldPriority, newPriority);
+        state.currentStepIndex = 0;
+
+        if (state.steps.length > 1) {
+          render();
+          startAutoPlay(2600);
+        } else {
+          render();
+        }
+      }
+
+      function updateLinkSpeed(linkId, speedKey) {
+        const sp = SPEED_PRESETS[speedKey];
+        if (!sp) return;
+        const prevLink = state.links.find((l) => l.id === linkId);
+        if (!prevLink) return;
+
+        // Changing speed automatically updates the STP cost to the IEEE 802.1D standard cost for that speed
+        const prevInfo = {
+          speed: prevLink.speed,
+          speedLabel: prevLink.speedLabel,
+          cost: prevLink.cost,
+          isCustomCost: prevLink.isCustomCost,
+        };
+        if (prevLink.speed === sp.key && prevLink.cost === sp.cost && !prevLink.isCustomCost) {
+          return;
+        }
+
+        state.linkConfigs[linkId] = {
+          speed: sp.key,
+          cost: sp.cost,
+          isCustomCost: false,
+        };
+
+        if (state.mode === 'config') {
+          rebuildLinksFromConfig();
+          render();
+          return;
+        }
+
+        const currentStep = state.steps[state.currentStepIndex];
+        if (!currentStep || !currentStep.isRealtime || state.cutLinkIds.has(linkId)) return;
+
+        stopAutoPlay();
+        stopTrafficAnimation();
+        state.addSwitchOpen = false;
+        rebuildLinksFromConfig();
+        const updatedLink = state.links.find((l) => l.id === linkId);
+        state.isReconvergence = true;
+        state.steps = buildLinkCostChangeSteps(updatedLink, prevInfo, 'speed');
+        state.currentStepIndex = 0;
+
+        if (state.steps.length > 1) {
+          render();
+          startAutoPlay(2600);
+        } else {
+          render();
+        }
+      }
+
+      function updateLinkManualCost(linkId, rawVal) {
+        const prevLink = state.links.find((l) => l.id === linkId);
+        if (!prevLink) return;
+
+        const parsed = parseInt(rawVal, 10);
+        if (!Number.isFinite(parsed) || parsed < 1) {
+          render();
+          return;
+        }
+        const clampedCost = Math.min(65535, Math.max(1, parsed));
+        if (clampedCost === prevLink.cost) {
+          render();
+          return;
+        }
+
+        const prevInfo = {
+          speed: prevLink.speed,
+          speedLabel: prevLink.speedLabel,
+          cost: prevLink.cost,
+          isCustomCost: prevLink.isCustomCost,
+        };
+        const sp = SPEED_PRESETS[prevLink.speed] || SPEED_PRESETS[DEFAULT_SPEED_KEY];
+        state.linkConfigs[linkId] = {
+          speed: sp.key,
+          cost: clampedCost,
+          isCustomCost: clampedCost !== sp.cost,
+        };
+
+        if (state.mode === 'config') {
+          rebuildLinksFromConfig();
+          render();
+          return;
+        }
+
+        const currentStep = state.steps[state.currentStepIndex];
+        if (!currentStep || !currentStep.isRealtime || state.cutLinkIds.has(linkId)) return;
+
+        stopAutoPlay();
+        stopTrafficAnimation();
+        state.addSwitchOpen = false;
+        rebuildLinksFromConfig();
+        const updatedLink = state.links.find((l) => l.id === linkId);
+        state.isReconvergence = true;
+        state.steps = buildLinkCostChangeSteps(updatedLink, prevInfo, 'cost');
         state.currentStepIndex = 0;
 
         if (state.steps.length > 1) {
@@ -2821,22 +3238,27 @@
           const baseGlowOpacity = isHighlighted ? '0.24' : '0';
 
           let midBadgeHtml = '';
+          const costSuffix = link.isCustomCost ? '*' : '';
           if (state.mode === 'config') {
-            const label = link.totalInPair === 2 ? `Cost 4 · #${link.cableIndex + 1}` : 'Cost 4';
-            const bw = link.totalInPair === 2 ? 78 : 54;
+            const label =
+              link.totalInPair === 2
+                ? `${link.speedShort} · C:${link.cost}${costSuffix} · #${link.cableIndex + 1}`
+                : `${link.speedShort} · C:${link.cost}${costSuffix}`;
+            const bw = Math.max(66, Math.round(label.length * 6.4 + 14));
             midBadgeHtml = `
               <g class="link-mid-badge">
-                <rect x="${geom.midPt.x - bw / 2}" y="${geom.midPt.y - 11}" width="${bw}" height="22" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
-                <text x="${geom.midPt.x}" y="${geom.midPt.y + 3.5}" text-anchor="middle" font-size="10" font-weight="600" font-family="'JetBrains Mono', monospace" fill="#334155">${label}</text>
+                <rect x="${geom.midPt.x - bw / 2}" y="${geom.midPt.y - 11}" width="${bw}" height="22" rx="6" fill="#ffffff" stroke="${link.isCustomCost ? '#93c5fd' : '#cbd5e1'}" stroke-width="1" />
+                <text x="${geom.midPt.x}" y="${geom.midPt.y + 3.5}" text-anchor="middle" font-size="10" font-weight="600" font-family="'JetBrains Mono', monospace" fill="${link.isCustomCost ? '#1d4ed8' : '#334155'}">${label}</text>
               </g>
             `;
           } else if (!isCut) {
             const showCutHint = currentStep && currentStep.isRealtime;
-            const bw = 54;
+            const label = `${link.speedShort} · C:${link.cost}${costSuffix}`;
+            const bw = Math.max(64, Math.round(label.length * 6.1 + 14));
             midBadgeHtml = `
               <g class="link-mid-badge">
-                <rect x="${geom.midPt.x - bw / 2}" y="${geom.midPt.y - 10}" width="${bw}" height="20" rx="5" fill="#ffffff" stroke="${showCutHint ? '#cbd5e1' : '#e2e8f0'}" stroke-width="1" />
-                <text x="${geom.midPt.x}" y="${geom.midPt.y + 3.5}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="'JetBrains Mono', monospace" fill="#475569">Cost ${link.cost}</text>
+                <rect x="${geom.midPt.x - bw / 2}" y="${geom.midPt.y - 10}" width="${bw}" height="20" rx="5" fill="#ffffff" stroke="${link.isCustomCost ? '#93c5fd' : showCutHint ? '#cbd5e1' : '#e2e8f0'}" stroke-width="1" />
+                <text x="${geom.midPt.x}" y="${geom.midPt.y + 3.5}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="'JetBrains Mono', monospace" fill="${link.isCustomCost ? '#1d4ed8' : '#475569'}">${label}</text>
               </g>
             `;
           }
@@ -3168,7 +3590,7 @@
                   : String(swRes.rootPathCost)
                 : 'beräknas...';
             const rpText = activeRp
-              ? `${activeRp.portNum} (GigabitEthernet0/${activeRp.portNum})`
+              ? `${activeRp.portNum} (${activeRp.interfaceFullName || 'GigabitEthernet'}0/${activeRp.portNum})`
               : 'ej vald ännu';
             lines.push(`             Cost        ${costText}`);
             lines.push(`             Port        ${rpText}`);
@@ -3191,7 +3613,7 @@
               let stsStr = '---';
               let stsClass = 'text-slate-400';
               let typeStr = 'P2p';
-              let costStr = String(GIGABIT_COST);
+              let costStr = String(p.cost != null ? p.cost : GIGABIT_COST);
 
               if (p.state === 'DOWN' || p.role === 'DOWN') {
                 roleStr = 'Down';
@@ -3252,7 +3674,7 @@
             <ul class="space-y-1.5 text-xs text-slate-700 list-disc list-inside">
               <li>Välj <strong>2, 3 eller 4 switchar</strong> och testa förval som <em>Klassisk Triangel</em> eller <em>Full Mesh</em>.</li>
               <li>Ändra <strong>Bridge Priority</strong> direkt i rullgardinsmenyn på varje switch, eller slumpa nya MAC-adresser.</li>
-              <li>Klicka mellan två switchar (eller i listan nedan) för att lägga till <strong>1 eller 2 redundanta kablar</strong> och testa STP:s tie-breakers.</li>
+              <li>Klicka mellan två switchar för <strong>1 eller 2 redundanta kablar</strong> och välj <strong>interfacehastighet (10M–10G)</strong> eller ange <strong>manuell kostnad</strong> i listan nedan.</li>
             </ul>
             <div class="pt-1">
               <button type="button" data-action="start-sim" class="w-full px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">
@@ -3261,9 +3683,9 @@
             </div>
           `;
 
-          // Secondary Panel: Cable matrix
+          // Secondary Panel: Cable matrix with per-cable speed & manual cost
           const pairs = getAllPairs(state.switchCount);
-          secTitle.textContent = 'Kablage per switchpar';
+          secTitle.textContent = 'Kablage, hastighet & kostnad';
           secMeta.textContent = `${state.links.length} ${state.links.length === 1 ? 'kabel' : 'kablar'}`;
 
           secBody.innerHTML = `
@@ -3271,29 +3693,78 @@
               ${pairs
                 .map((p) => {
                   const count = state.pairCables[p.key] || 0;
+                  const pairLinks = state.links.filter((l) => l.pairKey === p.key);
+                  const cableControlsHtml =
+                    pairLinks.length > 0
+                      ? `
+                        <div class="mt-2 space-y-1.5 pl-2 border-l-2 border-slate-200">
+                          ${pairLinks
+                            .map((l) => {
+                              const speedOpts = SPEED_ORDER.map((sk) => {
+                                const sp = SPEED_PRESETS[sk];
+                                return `<option value="${sk}" ${l.speed === sk ? 'selected' : ''}>${sp.label} (${sp.cost})</option>`;
+                              }).join('');
+                              return `
+                                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] bg-slate-50/80 border border-slate-200/80 rounded-lg px-2 py-1.5">
+                                  <span class="font-mono-tabular font-semibold text-slate-700 whitespace-nowrap" title="${l.a} ${l.portNameA} ↔ ${l.b} ${l.portNameB}">
+                                    ${l.totalInPair === 2 ? `#${l.cableIndex + 1} ` : ''}${l.portNameA}↔${l.portNameB}
+                                  </span>
+                                  <div class="flex items-center gap-1.5">
+                                    <select data-link-speed="${l.id}" aria-label="Interfacehastighet för ${l.a} ${l.portNameA} till ${l.b} ${l.portNameB}"
+                                      class="text-[11px] font-mono-tabular text-slate-800 bg-white border border-slate-300 rounded px-1.5 py-0.5 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer">
+                                      ${speedOpts}
+                                    </select>
+                                    <label class="inline-flex items-center gap-1 text-slate-500">
+                                      <span>Cost</span>
+                                      <input type="number" min="1" max="65535" step="1" data-link-cost="${l.id}" value="${l.cost}"
+                                        aria-label="Manuell STP-kostnad för ${l.a} ${l.portNameA} till ${l.b} ${l.portNameB}"
+                                        class="w-16 text-[11px] font-mono-tabular text-right px-1.5 py-0.5 rounded border ${
+                                          l.isCustomCost
+                                            ? 'border-blue-400 bg-blue-50/60 text-blue-900 font-semibold'
+                                            : 'border-slate-300 bg-white text-slate-900'
+                                        } focus:outline-none focus:ring-2 focus:ring-blue-600" />
+                                    </label>
+                                    ${
+                                      l.isCustomCost
+                                        ? `<button type="button" data-action="reset-link-cost" data-link="${l.id}" title="Återställ till standardkostnad (${l.defaultCost})"
+                                            class="px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 rounded transition-colors">↺</button>`
+                                        : ''
+                                    }
+                                  </div>
+                                </div>
+                              `;
+                            })
+                            .join('')}
+                        </div>
+                      `
+                      : '';
+
                   return `
-                    <div class="py-2 flex items-center justify-between gap-2">
-                      <span class="text-xs font-mono-tabular font-semibold text-slate-800">${p.a} &harr; ${p.b}</span>
-                      <div class="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200">
-                        ${[
-                          { v: 0, label: 'Ingen' },
-                          { v: 1, label: '1 kabel' },
-                          { v: 2, label: '2 kablar' },
-                        ]
-                          .map(
-                            (opt) => `
-                              <button type="button" data-action="set-pair" data-pair="${p.key}" data-val="${opt.v}"
-                                class="px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
-                                  count === opt.v
-                                    ? 'bg-white text-slate-900 font-semibold shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }">
-                                ${opt.label}
-                              </button>
-                            `
-                          )
-                          .join('')}
+                    <div class="py-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-mono-tabular font-semibold text-slate-800">${p.a} &harr; ${p.b}</span>
+                        <div class="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200">
+                          ${[
+                            { v: 0, label: 'Ingen' },
+                            { v: 1, label: '1 kabel' },
+                            { v: 2, label: '2 kablar' },
+                          ]
+                            .map(
+                              (opt) => `
+                                <button type="button" data-action="set-pair" data-pair="${p.key}" data-val="${opt.v}"
+                                  class="px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
+                                    count === opt.v
+                                      ? 'bg-white text-slate-900 font-semibold shadow-sm'
+                                      : 'text-slate-600 hover:text-slate-900'
+                                  }">
+                                  ${opt.label}
+                                </button>
+                              `
+                            )
+                            .join('')}
+                        </div>
                       </div>
+                      ${cableControlsHtml}
                     </div>
                   `;
                 })
@@ -3364,18 +3835,81 @@
                     ? 'DOWN'
                     : p.role;
 
+                const portCost = p.cost != null ? p.cost : GIGABIT_COST;
                 rows.push(`
                   <tr class="hover:bg-slate-50/70">
                     <td class="px-2.5 py-1.5 font-mono-tabular font-semibold text-slate-900">${idx === 0 ? sw.id : ''}</td>
                     <td class="px-2.5 py-1.5 font-mono-tabular text-slate-700">${p.portName}</td>
                     <td class="px-2.5 py-1.5 font-mono-tabular font-semibold text-slate-800">${roleLabel}</td>
                     <td class="px-2.5 py-1.5 ${stateClass}">${stateLabel}</td>
-                    <td class="px-2.5 py-1.5 font-mono-tabular text-slate-600 text-right">${p.state === 'DOWN' ? '–' : GIGABIT_COST}</td>
+                    <td class="px-2.5 py-1.5 font-mono-tabular ${p.isCustomCost && p.state !== 'DOWN' ? 'text-blue-700 font-semibold' : 'text-slate-600'} text-right">${p.state === 'DOWN' ? '–' : portCost}</td>
                   </tr>
                 `);
               });
             }
           });
+
+          const liveCableControlsHtml =
+            currentStep.isRealtime && state.links.length > 0
+              ? `
+                <div class="mt-3 pt-3 border-t border-slate-200 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-xs font-bold text-slate-900">Ändra hastighet &amp; kostnad live</h3>
+                    <span class="text-[11px] text-slate-500">Triggar omräkning</span>
+                  </div>
+                  <div class="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                    ${state.links
+                      .map((l) => {
+                        const isCut = state.cutLinkIds.has(l.id);
+                        const speedOpts = SPEED_ORDER.map((sk) => {
+                          const sp = SPEED_PRESETS[sk];
+                          return `<option value="${sk}" ${l.speed === sk ? 'selected' : ''}>${sp.label} (${sp.cost})</option>`;
+                        }).join('');
+                        return `
+                          <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] rounded-lg px-2 py-1.5 border ${
+                            isCut
+                              ? 'bg-red-50/50 border-red-200/80 text-slate-400'
+                              : 'bg-slate-50/80 border-slate-200/80 text-slate-700'
+                          }">
+                            <span class="font-mono-tabular font-semibold whitespace-nowrap">
+                              ${l.a} ${l.portNameA} ↔ ${l.b} ${l.portNameB}
+                            </span>
+                            ${
+                              isCut
+                                ? `<span class="text-[11px] font-semibold text-red-600">Avklippt</span>`
+                                : `
+                                  <div class="flex items-center gap-1.5">
+                                    <select data-link-speed="${l.id}" aria-label="Ändra hastighet live för ${l.a} till ${l.b}"
+                                      class="text-[11px] font-mono-tabular text-slate-800 bg-white border border-slate-300 rounded px-1.5 py-0.5 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer">
+                                      ${speedOpts}
+                                    </select>
+                                    <label class="inline-flex items-center gap-1 text-slate-500">
+                                      <span>Cost</span>
+                                      <input type="number" min="1" max="65535" step="1" data-link-cost="${l.id}" value="${l.cost}"
+                                        aria-label="Ändra kostnad live för ${l.a} till ${l.b}"
+                                        class="w-16 text-[11px] font-mono-tabular text-right px-1.5 py-0.5 rounded border ${
+                                          l.isCustomCost
+                                            ? 'border-blue-400 bg-blue-50/60 text-blue-900 font-semibold'
+                                            : 'border-slate-300 bg-white text-slate-900'
+                                        } focus:outline-none focus:ring-2 focus:ring-blue-600" />
+                                    </label>
+                                    ${
+                                      l.isCustomCost
+                                        ? `<button type="button" data-action="reset-link-cost" data-link="${l.id}" title="Återställ till standardkostnad (${l.defaultCost})"
+                                            class="px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 hover:bg-blue-100 rounded transition-colors">↺</button>`
+                                        : ''
+                                    }
+                                  </div>
+                                `
+                            }
+                          </div>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                </div>
+              `
+              : '';
 
           secBody.innerHTML = `
             <div class="overflow-x-auto border border-slate-200 rounded-lg max-h-64 overflow-y-auto">
@@ -3394,6 +3928,7 @@
                 </tbody>
               </table>
             </div>
+            ${liveCableControlsHtml}
           `;
         }
       }
@@ -3483,6 +4018,12 @@
           closeAddSwitchPanel();
         } else if (action === 'confirm-add-switch') {
           confirmAddSwitch();
+        } else if (action === 'reset-link-cost') {
+          const linkId = btn.getAttribute('data-link');
+          const link = state.links.find((l) => l.id === linkId);
+          if (link) {
+            updateLinkSpeed(linkId, link.speed);
+          }
         } else if (action === 'download-html') {
           downloadStandaloneHtml(btn);
         }
@@ -3565,11 +4106,21 @@
         }
       }
 
-      // Delegated change handler for switch Bridge Priority dropdowns & add-switch form
+      // Delegated change handler for switch Bridge Priority, cable speed/cost & add-switch form
       document.addEventListener('change', (e) => {
         const sel = e.target.closest('select[data-switch-prio]');
         if (sel) {
           updateSwitchPriority(sel.getAttribute('data-switch-prio'), sel.value);
+          return;
+        }
+        const speedSel = e.target.closest('select[data-link-speed]');
+        if (speedSel) {
+          updateLinkSpeed(speedSel.getAttribute('data-link-speed'), speedSel.value);
+          return;
+        }
+        const costInput = e.target.closest('input[data-link-cost]');
+        if (costInput) {
+          updateLinkManualCost(costInput.getAttribute('data-link-cost'), costInput.value);
           return;
         }
         if (e.target.id === 'new-switch-prio-select') {
@@ -3589,8 +4140,12 @@
         }
       });
 
-      // Keyboard navigation support in simulation mode (Left / Right arrows)
+      // Commit manual cost input cleanly on Enter & keyboard navigation in simulation mode
       document.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.matches('input[data-link-cost]')) {
+          e.target.blur();
+          return;
+        }
         if (state.mode === 'config') return;
         if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
         if (e.key === 'ArrowRight') {
